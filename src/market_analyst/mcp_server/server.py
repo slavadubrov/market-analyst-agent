@@ -118,7 +118,7 @@ def invoke_tool(name: str, arguments: dict[str, Any]) -> str:
         return json.dumps({"error": str(exc), "type": type(exc).__name__})
 
 
-def run(*, transport: str = "stdio", port: int = 8765) -> None:
+def run(*, transport: str = "stdio", host: str = "127.0.0.1", port: int = 8765) -> None:
     """Run the sidecar with the requested transport. Blocks the caller.
 
     Args:
@@ -126,6 +126,7 @@ def run(*, transport: str = "stdio", port: int = 8765) -> None:
             matches the canonical MCP client behavior; HTTP is for the
             docker-compose sidecar where the worker is in a different
             container.
+        host: HTTP bind address. Only the Compose service needs the container network.
         port: HTTP port (ignored for stdio).
     """
     app = build_server()
@@ -133,9 +134,7 @@ def run(*, transport: str = "stdio", port: int = 8765) -> None:
         logger.info("Starting MCP sidecar on stdio")
         app.run()
     elif transport == "http":
-        logger.info("Starting MCP sidecar on http://0.0.0.0:%d", port)
-        # FastMCP exposes both an SSE and an HTTP transport; HTTP is what the
-        # sidecar service in docker-compose expects.
-        app.run(transport="streamable-http", host="0.0.0.0", port=port)
+        logger.info("Starting MCP sidecar on http://%s:%d", host, port)
+        app.run(transport="streamable-http", host=host, port=port)
     else:
         raise ValueError(f"Unsupported MCP transport: {transport}")

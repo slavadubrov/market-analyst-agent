@@ -3,7 +3,7 @@ name = "market-analyst-agent"
 version = "0.1.0"
 description = "Institutional Market Analyst Agent - Demo for Engineering the Agentic Stack blog series"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 dependencies = [
     "langgraph>=0.2.0",
     "langchain-anthropic>=0.3.0",
@@ -46,7 +46,7 @@ packages = ["src/market_analyst"]
 "skills" = "market_analyst/skills"
 
 [dependency-groups]
-dev = [
+dev = ["pyrefly", "skylos",
     "mypy>=1.19.1",
     "pytest>=9.0.2",
     "pytest-mock>=3.15.1",
@@ -55,7 +55,7 @@ dev = [
 
 [tool.ruff]
 line-length = 160
-target-version = "py313"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "C"]
@@ -84,3 +84,6 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "market_analyst.app"
 disable_error_code = ["attr-defined"]
+
+[tool.uv]
+exclude-newer = "7 days"

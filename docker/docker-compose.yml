@@ -103,6 +103,7 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       - MCP_PORT=8765
+      - MCP_HOST=0.0.0.0
       - MCP_TRANSPORT=http
 
   # ---- Observability stack (Part 5: The Habitat) -----------------------

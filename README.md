@@ -2,6 +2,8 @@
 
 Learn how an agent turns a request into tool calls, evidence, a draft, and a review decision. This is the runnable companion to **Engineering the Agentic Stack**. Trading is simulated; the reports are educational examples, not investment advice.
 
+![Review a financial report before any simulated trade. Request, analysis, review.](docs/workflow.svg)
+
 Start with the offline example. It uses the real workflow and checkpoint machinery with synthetic data, so you can understand the control flow before configuring providers or databases.
 
 ## Start in three commands
@@ -14,7 +16,7 @@ uv run python examples/offline.py
 uv run pytest
 ```
 
-Python 3.13+ is required; uv can install the project's Python version. The example needs no keys, Docker, or network calls after installation. It executes an injected quote tool, saves a checkpoint, retries the same run without repeating the tool, and stops before publication. Planning and report writing are deterministic fixtures, not model-quality evaluations.
+Python 3.12+ is required; uv can install the project's Python version. The example needs no keys, Docker, or network calls after installation. It executes an injected quote tool, saves a checkpoint, retries the same run without repeating the tool, and stops before publication. Planning and report writing are deterministic fixtures, not model-quality evaluations.
 
 The default tests are offline. Integration tests are explicitly enabled below.
 

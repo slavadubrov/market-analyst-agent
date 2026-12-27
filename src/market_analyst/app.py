@@ -55,8 +55,8 @@ def set_profile(user_id: str, risk_tolerance: str | None, horizon: str | None) -
 
         store.save_profile(user_id, profile)
         return f"✅ Profile updated for user: {user_id}\nRisk Tolerance: {profile.risk_tolerance}\nInvestment Horizon: {profile.investment_horizon}"
-    except Exception as e:
-        return f"⚠️ Could not save to Qdrant: {str(e)}"
+    except Exception:
+        return "⚠️ Could not save the profile."
 
 
 def format_report_markdown(report: DraftReport | dict[str, Any] | None) -> str:
@@ -143,8 +143,8 @@ def run_analysis_ui(
             status_msg += "\n\n✅ Analysis complete!"
             return report_md, status_msg, thread_id, gr.update(visible=False)
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}", status_msg, thread_id, gr.update(visible=False)
+    except Exception:
+        return "❌ Could not complete the request.", status_msg, thread_id, gr.update(visible=False)
 
 
 def approve_report_ui(thread_id):
@@ -167,8 +167,8 @@ def approve_report_ui(thread_id):
         else:
             return "⚠️ Report could not be published", "Failed"
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}", "Error"
+    except Exception:
+        return "❌ Could not complete the request.", "Error"
 
 
 def run_trade_ui(action, ticker, amount, reason):
@@ -204,8 +204,8 @@ def run_trade_ui(action, ticker, amount, reason):
             reason_blocked = guardian_result.reason if guardian_result else "Unknown"
             return f"❌ Trade blocked: {reason_blocked}", "", gr.update(visible=False)
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}", "", gr.update(visible=False)
+    except Exception:
+        return "❌ Could not complete the request.", "", gr.update(visible=False)
 
 
 def approve_trade_ui(thread_id, decision, modified_amount):
@@ -231,8 +231,8 @@ def approve_trade_ui(thread_id, decision, modified_amount):
         else:
             return "⚠️ Trade could not be processed"
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}"
+    except Exception:
+        return "❌ Could not complete the request."
 
 
 def approve_combined_trade_ui(thread_id, decision, modified_amount):
@@ -249,8 +249,8 @@ def approve_combined_trade_ui(thread_id, decision, modified_amount):
         if result.get("rejected"):
             return "❌ Trade rejected by reviewer"
         return "🎉 Trade approved and executed!" if result.get("executed") else "⚠️ Trade could not be processed"
-    except Exception as e:
-        return f"❌ Error: {str(e)}"
+    except Exception:
+        return "❌ Could not complete the request."
 
 
 def _parse_force_mode(mode):
@@ -320,8 +320,8 @@ def run_combined_ui(query, user_id, model, mode, trade_amount):
         )
         return _handle_combined_result(result, status_log, thread_id)
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}", "", thread_id, gr.update(visible=False), "", gr.update(visible=False)
+    except Exception:
+        return "❌ Could not complete the request.", "", thread_id, gr.update(visible=False), "", gr.update(visible=False)
 
 
 def approve_combined_report_ui(thread_id):
@@ -357,8 +357,8 @@ def approve_combined_report_ui(thread_id):
 
         return status_update, trade_info, trade_vis
 
-    except Exception as e:
-        return f"❌ Error: {str(e)}", "", gr.update(visible=False)
+    except Exception:
+        return "❌ Could not complete the request.", "", gr.update(visible=False)
 
 
 # Build the Interface

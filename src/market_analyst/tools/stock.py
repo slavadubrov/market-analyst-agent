@@ -278,7 +278,7 @@ def _extract_statement_data(df, stype: str, prefix: bool, all_data: dict, all_pe
     all_periods.update(periods)
     for row_name in _KEY_ROWS[stype]:
         if row_name in df.index:
-            row_data = {}
+            row_data: dict[str, float | None] = {}
             for col, period_str in zip(df.columns[:4], periods, strict=False):
                 val = df.loc[row_name, col]
                 row_data[period_str] = float(val) if val is not None and str(val) != "nan" else None

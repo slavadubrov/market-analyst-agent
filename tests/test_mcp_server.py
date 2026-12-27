@@ -59,6 +59,14 @@ def test_tool_table_has_expected_entries():
     }
 
 
+def test_http_defaults_to_loopback(mocker):
+    from market_analyst.mcp_server import run
+
+    app = mocker.patch("market_analyst.mcp_server.server.build_server").return_value
+    run(transport="http")
+    app.run.assert_called_once_with(transport="streamable-http", host="127.0.0.1", port=8765)
+
+
 def test_real_stdio_negotiates_pinned_read_only_surface():
     import os
     import sys
