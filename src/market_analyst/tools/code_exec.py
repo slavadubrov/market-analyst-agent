@@ -128,7 +128,7 @@ def run_isolated(code: str, *, timeout: float = 10) -> str:
     Docker/image fails closed. stdout is capped inside the container and on disk.
     """
     name = f"market-calculation-{uuid.uuid4().hex}"
-    image = os.getenv("MARKET_ANALYST_SANDBOX_IMAGE", "python:3.13-alpine")
+    image = os.getenv("MARKET_ANALYST_SANDBOX_IMAGE", "python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e")
     bootstrap = """import sys, resource
 resource.setrlimit(resource.RLIMIT_CPU, (3, 3))
 resource.setrlimit(resource.RLIMIT_FSIZE, (65536, 65536))

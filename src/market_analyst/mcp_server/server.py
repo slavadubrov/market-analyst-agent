@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import secrets
 from collections.abc import Callable
 from typing import Any
 
@@ -114,8 +116,29 @@ def invoke_tool(name: str, arguments: dict[str, Any]) -> str:
         return json.dumps({"error": f"unknown tool: {name}"})
     try:
         return fn(**arguments)
-    except Exception as exc:  # noqa: BLE001 — surface any tool failure
-        return json.dumps({"error": str(exc), "type": type(exc).__name__})
+    except Exception as exc:
+        return json.dumps({"error": "Tool invocation failed", "type": type(exc).__name__})
+
+
+def authenticated_http_app(server: Any, host: str) -> Any:
+    """Require the configured bearer token on every HTTP request."""
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.responses import Response
+
+    token = os.environ.get("MCP_HTTP_TOKEN", "")
+    if len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token:
+        raise ValueError("Set MCP_HTTP_TOKEN to at least 32 printable ASCII characters without spaces")
+    expected = ("Bearer " + token).encode("ascii")
+
+    async def authorize(request: Any, call_next: Any) -> Any:
+        supplied = request.headers.getlist("authorization")
+        if len(supplied) != 1 or not secrets.compare_digest(supplied[0].encode("latin-1"), expected):
+            return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        return await call_next(request)
+
+    http_app = server.streamable_http_app(host=host)
+    http_app.add_middleware(BaseHTTPMiddleware, dispatch=authorize)
+    return http_app
 
 
 def run(*, transport: str = "stdio", host: str = "127.0.0.1", port: int = 8765) -> None:
@@ -135,6 +158,8 @@ def run(*, transport: str = "stdio", host: str = "127.0.0.1", port: int = 8765) 
         app.run()
     elif transport == "http":
         logger.info("Starting MCP sidecar on http://%s:%d", host, port)
-        app.run(transport="streamable-http", host=host, port=port)
+        import uvicorn
+
+        uvicorn.run(authenticated_http_app(app, host), host=host, port=port)
     else:
         raise ValueError(f"Unsupported MCP transport: {transport}")

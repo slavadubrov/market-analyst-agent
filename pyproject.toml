@@ -5,6 +5,7 @@ description = "Institutional Market Analyst Agent - Demo for Engineering the Age
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "pillow",
     "langgraph>=0.2.0",
     "langchain-anthropic>=0.3.0",
     "langchain-openai>=1.1.0",
@@ -22,12 +23,13 @@ dependencies = [
     "opentelemetry-api>=1.27.0",
     "opentelemetry-sdk>=1.27.0",
     "opentelemetry-exporter-otlp-proto-grpc>=1.27.0",
-    "opentelemetry-instrumentation-logging>=0.48b0",
     "prometheus-client>=0.21.0",
     # Queue + worker shape (Part 5: queue + worker + checkpoint DB)
     "redis>=5.0.0",
     # Optional MCP server for external clients
     "mcp>=2.0.0,<3",
+    "uvicorn",
+    "starlette",
     "pycryptodome>=3.23.0",
     "langchain>=1.2,<2",
 ]
@@ -87,3 +89,7 @@ disable_error_code = ["attr-defined"]
 
 [tool.uv]
 exclude-newer = "7 days"
+
+[tool.uv.sources]
+# Upstream fix for GHSA-rr9w-vmjp-9cg9 until a patched wheel is available.
+pillow = { git = "https://github.com/python-pillow/Pillow.git", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }

@@ -130,8 +130,17 @@ def test_postgres_connection_string(mocker):
     assert conn_str == "postgresql://test_user:test_pass@test_host:5432/test_db"
 
 
-def test_get_postgres_saver(mocker):
+def test_missing_postgres_password(monkeypatch):
+    import pytest
+
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    with pytest.raises(ValueError, match="POSTGRES_PASSWORD"):
+        get_connection_string()
+
+
+def test_get_postgres_saver(mocker, monkeypatch):
     """Test creating PostgresSaver."""
+    monkeypatch.setenv("POSTGRES_PASSWORD", "fixture")
     mock_pool = mocker.patch("market_analyst.memory.postgres_store.ConnectionPool")
     mock_saver = mocker.patch("market_analyst.memory.postgres_store.PostgresSaver")
 

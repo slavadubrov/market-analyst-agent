@@ -22,7 +22,9 @@ def get_connection_string() -> str:
     port = os.getenv("POSTGRES_PORT", "5432")
     db = os.getenv("POSTGRES_DB", "market_analyst")
     user = os.getenv("POSTGRES_USER", "analyst")
-    password = os.getenv("POSTGRES_PASSWORD", "analyst_pass")
+    password = os.getenv("POSTGRES_PASSWORD")
+    if not password:
+        raise ValueError("Set POSTGRES_PASSWORD before using PostgreSQL")
 
     return f"postgresql://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{quote(db, safe='')}"
 
@@ -37,9 +39,10 @@ def close_pool():
     if _connection_pool is not None:
         try:
             _connection_pool.close()
-        except Exception:
-            pass
-        _connection_pool = None
+        except Exception as exc:
+            logger.warning("Could not close connection pool (%s)", type(exc).__name__)
+        finally:
+            _connection_pool = None
 
 
 # Register cleanup handler

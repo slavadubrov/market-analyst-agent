@@ -59,12 +59,32 @@ def test_tool_table_has_expected_entries():
     }
 
 
-def test_http_defaults_to_loopback(mocker):
+def test_http_defaults_to_loopback(mocker, monkeypatch):
     from market_analyst.mcp_server import run
 
     app = mocker.patch("market_analyst.mcp_server.server.build_server").return_value
+    start = mocker.patch("uvicorn.run")
+    monkeypatch.setenv("MCP_HTTP_TOKEN", "a" * 32)
     run(transport="http")
-    app.run.assert_called_once_with(transport="streamable-http", host="127.0.0.1", port=8765)
+    app.streamable_http_app.assert_called_once_with(host="127.0.0.1")
+    start.assert_called_once_with(app.streamable_http_app.return_value, host="127.0.0.1", port=8765)
+
+
+def test_http_authentication(monkeypatch):
+    import pytest
+    from starlette.testclient import TestClient
+
+    from market_analyst.mcp_server.server import authenticated_http_app, build_server
+
+    monkeypatch.delenv("MCP_HTTP_TOKEN", raising=False)
+    server = build_server()
+    with pytest.raises(ValueError, match="MCP_HTTP_TOKEN"):
+        authenticated_http_app(server, "127.0.0.1")
+    monkeypatch.setenv("MCP_HTTP_TOKEN", "a" * 32)
+    with TestClient(authenticated_http_app(server, "127.0.0.1")) as client:
+        assert client.get("/mcp").status_code == 401
+        assert client.get("/mcp", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert client.get("/missing", headers={"Authorization": "Bearer " + "a" * 32}).status_code == 404
 
 
 def test_real_stdio_negotiates_pinned_read_only_surface():

@@ -8,6 +8,10 @@ Start with the offline example. It uses the real workflow and checkpoint machine
 
 ## Start in three commands
 
+The project uses a temporary [Pillow source pin](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
+for GHSA-rr9w-vmjp-9cg9. Install Git, a C compiler and the libjpeg and zlib
+development headers before syncing. Remove the pin once a patched release ships.
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then from this checkout:
 
 ```bash
@@ -26,7 +30,7 @@ The default tests are offline. Integration tests are explicitly enabled below.
 cp .env.example .env
 ```
 
-Set `OPENAI_API_KEY` and, for news searches, `TAVILY_API_KEY`. Restart the CLI/worker process after changing `.env`; restart the Gradio server for UI changes. Do not put credentials in run settings or commit `.env`.
+Set a unique `POSTGRES_PASSWORD` in `.env` before using Compose or PostgreSQL. Set `OPENAI_API_KEY` and, for news searches, `TAVILY_API_KEY`. Restart the CLI/worker process after changing `.env`; restart the Gradio server for UI changes. Do not put credentials in run settings or commit `.env`.
 
 ```bash
 uv run market-analyst "Give a short NVDA briefing" --mode flash --no-persist
@@ -188,12 +192,12 @@ Guardian auto-approves amounts up to $500, escalates larger amounts, and rejects
 **Calculations:** start Docker Desktop and explicitly prepare the image:
 
 ```bash
-docker pull python:3.13-alpine
+docker pull python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 ```
 
-The calculator runs as a non-root user in a read-only container with no host mounts, no network, no capabilities, no host credentials, CPU/memory/PID limits, a wall-time limit, and bounded output. Missing Docker/image fails closed. Set `MARKET_ANALYST_SANDBOX_IMAGE` to a vetted digest for reproducible deployments. AST validation only improves error messages; it is not the isolation boundary. The app container has no Docker socket; calculation calls from that container consequently fail closed.
+The calculator runs as a non-root user in a read-only container with no host mounts, no network, no capabilities, no host credentials, CPU/memory/PID limits, a wall-time limit, and bounded output. Missing Docker/image fails closed. The default image uses the digest above. Set `MARKET_ANALYST_SANDBOX_IMAGE` to override it with a vetted image digest. AST validation only improves error messages; it is not the isolation boundary. The app container has no Docker socket; calculation calls from that container consequently fail closed.
 
-**MCP:** `uv run python -m market_analyst.mcp_server` serves stdio. `make mcp-up` exposes Streamable HTTP on localhost:8765. This is an optional server for external clients. The worker calls local tools and has its own credentials; the sidecar is **not a secret broker or isolation boundary**. The checked SDK negotiates protocol `2025-11-25` and exposes five read tools, no trade or code-execution tools.
+**MCP:** `uv run python -m market_analyst.mcp_server` serves stdio. For HTTP, set `MCP_HTTP_TOKEN` in `.env` to a random value of at least 32 printable ASCII characters without spaces. Send `Authorization: Bearer <token>` on every request. Keep the port local. `make mcp-up` exposes Streamable HTTP on localhost:8765. This is an optional server for external clients. The worker calls local tools and has its own credentials; the sidecar is **not a secret broker or isolation boundary**. The checked SDK negotiates protocol `2025-11-25` and exposes five read tools, no trade or code-execution tools.
 
 **Observability:** `make observability-up` starts the optional OTel/Grafana stack. Metrics are observations, not spending authorization. Model timeout, response-token caps, plan-size limits, and graph iteration limits are enforced. The `BudgetTracker` lesson is post-call accounting; a durable reservation/settlement ledger for a hard run-wide token or money limit remains a separate operating contract.
 
