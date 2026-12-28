@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from market_analyst.app import _handle_combined_result
+from market_analyst.app import _handle_combined_result, approve_report_ui
 from market_analyst.nodes.rewoo_worker import rewoo_worker_node
 from market_analyst.schemas import (
     AgentState,
@@ -276,3 +276,13 @@ def test_combined_ui_returns_trade_info_as_its_own_output():
 
     assert len(outputs) == 6
     assert outputs[4] == "Policy: default_review\nReason: Needs approval"
+
+
+def test_ui_hides_backend_error(monkeypatch):
+    def fail():
+        raise RuntimeError("private-marker")
+
+    monkeypatch.setattr("market_analyst.app.get_checkpointer", fail)
+    message, status = approve_report_ui("thread")
+    assert status == "Error"
+    assert "private-marker" not in message

@@ -17,7 +17,7 @@ def main() -> None:
     load_dotenv()
     transport = os.getenv("MCP_TRANSPORT", "stdio")
     port = int(os.getenv("MCP_PORT", "8765"))
-    run(transport=transport, port=port)
+    run(transport=transport, host=os.getenv("MCP_HOST") or "127.0.0.1", port=port)
 
 
 if __name__ == "__main__":

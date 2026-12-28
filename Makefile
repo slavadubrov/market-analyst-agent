@@ -5,7 +5,7 @@ all: install
 
 # Setup virtual environment
 setup:
-	uv venv
+	uv sync --locked
 
 # Install dependencies (syncs with uv.lock)
 install:
@@ -111,3 +111,15 @@ worker: install db-up
 # Push a single test job onto the queue.
 queue-push: install
 	uv run python -c "from market_analyst.runtime.queue import push_run; print(push_run('Analyze NVDA stock', mode='flash'))"
+
+.PHONY: types scan check
+
+types:
+	# Gradio generates the event method stubs on import.
+	GRADIO_ANALYTICS_ENABLED=False uv run --locked python -c 'import gradio'
+	uv run --locked pyrefly check
+
+scan:
+	SKYLOS_NO_TELEMETRY=1 uv run --locked --with skylos==5.12.0 skylos . -a --gate --no-upload --no-clipboard --format concise
+
+check: types scan

@@ -93,8 +93,8 @@ def execute_tool(
 
             return json.dumps(result)
         return str(result)
-    except Exception as e:
-        return f"Error executing {step.tool_name}: {e}"
+    except Exception:
+        return f"Error executing {step.tool_name}"
 
 
 def rewoo_worker_node(state: AgentState, config: RunnableConfig | None = None) -> dict:
@@ -106,8 +106,8 @@ def rewoo_worker_node(state: AgentState, config: RunnableConfig | None = None) -
 
     try:
         dependencies = validate_plan(state.rewoo_plan)
-    except ValueError as exc:
-        return {"error": str(exc)}
+    except ValueError:
+        return {"error": "Invalid ReWOO plan. Check step IDs and dependencies."}
 
     print(f"\n🔧 Executing {len(state.rewoo_plan)} tool calls...")
 

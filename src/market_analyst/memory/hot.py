@@ -6,6 +6,7 @@ This module enables:
 3. Time-travel debugging
 """
 
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -70,7 +71,8 @@ def get_thread_state(thread_id: str, checkpointer: BaseCheckpointSaver[Any]) -> 
     try:
         config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
         return checkpointer.get(config)
-    except Exception:
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Could not read checkpoint (%s)", type(exc).__name__)
         return None
 
 

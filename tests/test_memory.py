@@ -1,5 +1,8 @@
 import os
 
+import meteorjson
+from langgraph.checkpoint.redis.jsonplus_redis import JsonPlusRedisSerializer
+
 from market_analyst.memory.hot import get_checkpointer, list_thread_history
 from market_analyst.memory.long import LongTermMemory
 from market_analyst.memory.postgres_store import (
@@ -130,8 +133,17 @@ def test_postgres_connection_string(mocker):
     assert conn_str == "postgresql://test_user:test_pass@test_host:5432/test_db"
 
 
-def test_get_postgres_saver(mocker):
+def test_missing_postgres_password(monkeypatch):
+    import pytest
+
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    with pytest.raises(ValueError, match="POSTGRES_PASSWORD"):
+        get_connection_string()
+
+
+def test_get_postgres_saver(mocker, monkeypatch):
     """Test creating PostgresSaver."""
+    monkeypatch.setenv("POSTGRES_PASSWORD", "fixture")
     mock_pool = mocker.patch("market_analyst.memory.postgres_store.ConnectionPool")
     mock_saver = mocker.patch("market_analyst.memory.postgres_store.PostgresSaver")
 
@@ -143,6 +155,14 @@ def test_get_postgres_saver(mocker):
 
 
 # --- Test Redis Store (redis_store.py) ---
+
+
+def test_redis_checkpoint_json_round_trip():
+    serializer = JsonPlusRedisSerializer()
+    checkpoint = {"source": "Zürich", "prices": [1.25, None]}
+    kind, payload = serializer.dumps_typed(checkpoint)
+    assert meteorjson.loads(payload) == checkpoint
+    assert serializer.loads_typed((kind, meteorjson.dumps(checkpoint))) == checkpoint
 
 
 def test_redis_connection_url(mocker):

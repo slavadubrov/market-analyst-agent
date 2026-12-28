@@ -14,7 +14,11 @@ COPY skills/ skills/
 
 # Install dependencies with uv
 ENV PATH="/app/.venv/bin:$PATH"
-RUN uv sync --frozen --no-dev
+RUN apt-get update && apt-get install -y --no-install-recommends git build-essential libjpeg-dev zlib1g-dev ca-certificates \
+    && uv sync --frozen --no-dev \
+    && apt-mark manual libjpeg62-turbo zlib1g \
+    && apt-get purge -y --auto-remove git build-essential libjpeg-dev zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user for security
 RUN useradd -m analyst && chown -R analyst /app

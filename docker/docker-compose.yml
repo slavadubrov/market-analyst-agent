@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-market_analyst}
       POSTGRES_USER: ${POSTGRES_USER:-analyst}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-analyst_pass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -53,6 +53,7 @@ services:
         required: false
     environment:
       # Service discovery for docker-compose network
+      - GRADIO_SERVER_NAME=0.0.0.0
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - REDIS_HOST=redis
@@ -63,7 +64,7 @@ services:
       # Database credentials inherited from .env or use defaults
       - POSTGRES_DB=${POSTGRES_DB:-market_analyst}
       - POSTGRES_USER=${POSTGRES_USER:-analyst}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-analyst_pass}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       # OTel + metrics (Part 5: The Habitat). Both blank by default so a
       # plain `docker compose up` doesn't depend on the observability stack.
       - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
@@ -103,6 +104,7 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       - MCP_PORT=8765
+      - MCP_HOST=0.0.0.0
       - MCP_TRANSPORT=http
 
   # ---- Observability stack (Part 5: The Habitat) -----------------------

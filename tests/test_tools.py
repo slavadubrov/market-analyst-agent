@@ -399,3 +399,17 @@ def test_cli_timeout_handling(mocker):
 
     result = cli_list_reports.invoke({})
     assert "timed out" in result
+
+
+def test_skill_files_must_be_regular_bounded_and_local(tmp_path):
+    from market_analyst.tools.skills import load_skill_metadata
+
+    directory = tmp_path / "skills"
+    directory.mkdir()
+    content = "---\nname: sample\ndescription: example\n---\nbody"
+    external = tmp_path / "outside.md"
+    external.write_text(content)
+    (directory / "link.md").symlink_to(external)
+    (directory / "large.md").write_text(content + "x" * 65536)
+    (directory / "regular.md").write_text(content)
+    assert [s.path.name for s in load_skill_metadata(directory)] == ["regular.md"]
