@@ -113,14 +113,18 @@ def _dispatch_validated_commands(args):
     return False
 
 
+def _print_draft(result):
+    if result.get("draft_report"):
+        print(format_report_for_display(result["draft_report"]))
+
+
 def _print_combined_result(result, thread_id, args):
     """Print the result of a combined workflow run."""
     if result.get("requires_report_approval"):
         print("\n" + "=" * 60)
         print("⏸️  PAUSED - Awaiting report approval")
         print("=" * 60)
-        if result.get("draft_report"):
-            print(format_report_for_display(result["draft_report"]))
+        _print_draft(result)
         if args.no_persist:
             print("\n⚠️  Running with --no-persist: approval workflow disabled")
             print("   (Run without --no-persist to enable approval workflow)")
@@ -160,8 +164,7 @@ def _print_combined_result(result, thread_id, args):
     else:
         print("\n✅ Analysis complete (no trade action - hold recommendation)")
 
-    if result.get("draft_report"):
-        print(format_report_for_display(result["draft_report"]))
+    _print_draft(result)
 
 
 def list_reports_command(args):
@@ -505,8 +508,7 @@ def _print_analysis_result(result, args, thread_id):
         print("\n" + "=" * 60)
         print("⏸️  PAUSED - Awaiting your approval")
         print("=" * 60)
-        if result.get("draft_report"):
-            print(format_report_for_display(result["draft_report"]))
+        _print_draft(result)
         if args.no_persist:
             print("\n✅ Draft analysis complete (not published in --no-persist mode)")
         else:
@@ -516,8 +518,7 @@ def _print_analysis_result(result, args, thread_id):
             print(f"  uv run market-analyst --approve --thread-id {thread_id} --edit-recommendation hold")
     else:
         print("\n✅ Analysis complete!")
-        if result.get("draft_report"):
-            print(format_report_for_display(result["draft_report"]))
+        _print_draft(result)
 
 
 def run_new_analysis(args):
@@ -592,8 +593,7 @@ def resume_analysis(args):
             retry_delivery=True,
         )["state"]
 
-        if result.get("draft_report"):
-            print(format_report_for_display(result["draft_report"]))
+        _print_draft(result)
 
     except Exception as e:
         print(f"❌ Error resuming: {e}")

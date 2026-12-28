@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pillow",
+    "meteorjson[orjson]>=3.13,<4",
     "langgraph>=0.2.0",
     "langchain-anthropic>=0.3.0",
     "langchain-openai>=1.1.0",
@@ -88,8 +89,8 @@ module = "market_analyst.app"
 disable_error_code = ["attr-defined"]
 
 [tool.uv]
-# Avoid the affected orjson serializer in GHSA-gxwc-9pfr-x84p.
-constraint-dependencies = ["orjson>=3.11.6,<3.12"]
+# Use the meteorjson compatibility module for LangGraph Redis until it migrates.
+exclude-dependencies = ["orjson"]
 exclude-newer = "7 days"
 
 [tool.uv.sources]

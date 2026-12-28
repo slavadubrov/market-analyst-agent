@@ -22,6 +22,12 @@ uv run pytest
 
 Python 3.12+ is required; uv can install the project's Python version. The example needs no keys, Docker, or network calls after installation. It executes an injected quote tool, saves a checkpoint, retries the same run without repeating the tool, and stops before publication. Planning and report writing are deterministic fixtures, not model-quality evaluations.
 
+Use the locked uv environment for Redis checkpoints. LangGraph Redis still declares
+`orjson`, so `uv pip check` reports it missing. The project uses
+[meteorjson's compatibility module](https://github.com/trailofbits/meteorjson)
+for those imports. Installing the wheel alone with pip can bring back `orjson`.
+Review this replacement before upstream support ends on May 31, 2027.
+
 The default tests are offline. Integration tests are explicitly enabled below.
 
 ## Run with a model
