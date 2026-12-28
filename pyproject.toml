@@ -88,6 +88,8 @@ module = "market_analyst.app"
 disable_error_code = ["attr-defined"]
 
 [tool.uv]
+# Avoid the affected orjson serializer in GHSA-gxwc-9pfr-x84p.
+constraint-dependencies = ["orjson>=3.11.6,<3.12"]
 exclude-newer = "7 days"
 
 [tool.uv.sources]
