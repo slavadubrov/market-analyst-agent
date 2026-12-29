@@ -1,0 +1,125 @@
+{
+  "flash": [
+    {
+      "call": "route",
+      "tools": 128,
+      "instructions": 153,
+      "findings": 0,
+      "data": 0
+    },
+    {
+      "call": "plan",
+      "tools": 1821,
+      "instructions": 333,
+      "findings": 0,
+      "data": 0
+    },
+    {
+      "call": "write",
+      "tools": 252,
+      "instructions": 87,
+      "findings": 0,
+      "data": 672
+    },
+    {
+      "call": "judge",
+      "tools": 142,
+      "instructions": 316,
+      "findings": 0,
+      "data": 808
+    }
+  ],
+  "deep": [
+    {
+      "call": "route",
+      "tools": 128,
+      "instructions": 155,
+      "findings": 0,
+      "data": 0
+    },
+    {
+      "call": "plan",
+      "tools": 231,
+      "instructions": 221,
+      "findings": 0,
+      "data": 0
+    },
+    {
+      "call": "step 1",
+      "tools": 1856,
+      "instructions": 420,
+      "findings": 0,
+      "data": 0
+    },
+    {
+      "call": "step 1",
+      "tools": 1856,
+      "instructions": 420,
+      "findings": 0,
+      "data": 127
+    },
+    {
+      "call": "step 2",
+      "tools": 1856,
+      "instructions": 412,
+      "findings": 34,
+      "data": 0
+    },
+    {
+      "call": "step 2",
+      "tools": 1856,
+      "instructions": 412,
+      "findings": 34,
+      "data": 394
+    },
+    {
+      "call": "step 3",
+      "tools": 1856,
+      "instructions": 411,
+      "findings": 66,
+      "data": 0
+    },
+    {
+      "call": "step 3",
+      "tools": 1856,
+      "instructions": 411,
+      "findings": 66,
+      "data": 248
+    },
+    {
+      "call": "step 4",
+      "tools": 1856,
+      "instructions": 412,
+      "findings": 95,
+      "data": 0
+    },
+    {
+      "call": "step 4",
+      "tools": 1856,
+      "instructions": 412,
+      "findings": 95,
+      "data": 312
+    },
+    {
+      "call": "step 5",
+      "tools": 1856,
+      "instructions": 406,
+      "findings": 125,
+      "data": 0
+    },
+    {
+      "call": "write",
+      "tools": 174,
+      "instructions": 165,
+      "findings": 162,
+      "data": 0
+    },
+    {
+      "call": "judge",
+      "tools": 142,
+      "instructions": 316,
+      "findings": 0,
+      "data": 1244
+    }
+  ]
+}
