@@ -11,8 +11,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from market_analyst.llm import get_structured_model
+from market_analyst.llm import get_structured_model, with_saved_model
 from market_analyst.nodes._telemetry import node_callbacks
+from market_analyst.runtime.failures import StepFailed
 from market_analyst.runtime.intervention import raise_if_intervention
 from market_analyst.schemas import AgentState, PlanStep, ResearchData
 
@@ -57,11 +58,7 @@ def planner_node(state: AgentState, config: RunnableConfig | None = None) -> dic
     Returns:
         Updated state with plan and research_data initialized
     """
-    config = {
-        **(config or {}),
-        "configurable": {**(config or {}).get("configurable", {}), **({"model_settings": state.model_settings} if state.model_settings else {})},
-    }
-    structured_llm = get_structured_model(PlanOutput, config=config)
+    config = with_saved_model(config, state.model_settings)
 
     # Get the last user message
     user_messages = [m for m in state.messages if hasattr(m, "type") and m.type == "human"]
@@ -90,6 +87,7 @@ Consider this profile when planning the analysis."""
     ]
 
     try:
+        structured_llm = get_structured_model(PlanOutput, config=config)
         result = cast(
             PlanOutput,
             structured_llm.invoke(
@@ -112,8 +110,4 @@ Consider this profile when planning the analysis."""
         }
     except Exception as e:
         raise_if_intervention(e)
-        print(f"\n❌ Planning failed: {str(e)}")
-        return {
-            "error": f"Planning failed: {str(e)}",
-            "plan": [],
-        }
+        raise StepFailed(f"Planning failed: {e}") from e

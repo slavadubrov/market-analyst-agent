@@ -1,12 +1,15 @@
 """Pydantic models and state schemas for the Market Analyst Agent."""
 
 from enum import Enum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from market_analyst.utils import normalize_ticker
+
+# Amount in USD of the trade in the combined workflow
+DEFAULT_TRADE_AMOUNT = 1000.0
 
 
 class ExecutionMode(str, Enum):
@@ -46,6 +49,12 @@ class ReWOOPlanStep(BaseModel):
         description="List of step_ids this step depends on",
     )
     result: str | None = Field(default=None, description="Tool execution result")
+
+    @field_validator("tool_args", mode="before")
+    @classmethod
+    def _join_pairs(cls, value: Any) -> Any:
+        """Accept the key and value pairs that Claude returns (see ``llm.get_structured_model``)."""
+        return {pair["key"]: pair["value"] for pair in value} if isinstance(value, list) else value
 
 
 class PlanStep(BaseModel):
@@ -171,7 +180,7 @@ class AgentState(BaseModel):
     guardian_result: GuardianResult | None = None
     trade_approved: bool = False
     trade_executed: bool = False
-    trade_amount: float = Field(default=1000.0, ge=0, allow_inf_nan=False)
+    trade_amount: float = Field(default=DEFAULT_TRADE_AMOUNT, ge=0, allow_inf_nan=False)
 
     # Non-secret model settings survive worker recovery.
     model_settings: dict = Field(default_factory=dict)
@@ -179,14 +188,6 @@ class AgentState(BaseModel):
 
     # Workflow control
     error: str | None = None
-
-    # Budget enforcement (set by the harness before invoke)
-    # See market_analyst.observability.budget. Tracks running totals of
-    # tokens/tool-calls so a kill-switch in the harness can stop the run.
-    token_budget: int | None = None
-    tool_call_budget: int | None = None
-    tokens_used: int = 0
-    tool_calls_used: int = 0
 
     # Evaluator subagent verdict (set by the evaluator node after the report
     # is drafted; defaults to None so unevaluated runs are treated as pending).

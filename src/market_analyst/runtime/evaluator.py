@@ -5,10 +5,9 @@ generator/evaluator split with a fresh-context evaluator that reads files
 (not chat) and votes "done" or "not done." Default-FAIL on every acceptance
 check.
 
-The evaluator is intentionally a separate LangChain ``ChatAnthropic`` call
-with its own conversation: no shared message history with the generator, no
-write tools, a deterministic verdict schema. Anthropic's
-``cwc-long-running-agents`` quick-start ships exactly this pattern.
+The evaluator is a separate model call with its own conversation: no shared
+message history with the generator, no write tools, a fixed verdict schema.
+Anthropic's ``cwc-long-running-agents`` quick-start uses the same pattern.
 
 We expose two surfaces:
 
@@ -29,7 +28,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from market_analyst.llm import get_structured_model
+from market_analyst.llm import get_structured_model, with_saved_model
 from market_analyst.nodes._telemetry import node_callbacks
 from market_analyst.runtime.evidence import validate_evidence
 from market_analyst.runtime.intervention import raise_if_intervention
@@ -115,12 +114,9 @@ def evaluate_draft_report(
         return EvaluatorVerdict(verdict="fail", reasons=issues[:4])
     structured = get_structured_model(EvaluatorVerdict, model_name=model_name, config=config)
 
-    callback_config: RunnableConfig = {
-        "callbacks": node_callbacks(
-            node_name="evaluator",
-            config={"configurable": {"thread_id": conversation_id}} if conversation_id else None,
-        )
-    }
+    configurable = (config or {}).get("configurable", {})
+    trace_config: RunnableConfig = {"configurable": {**configurable, "thread_id": conversation_id or configurable.get("thread_id")}}
+    callback_config: RunnableConfig = {"callbacks": node_callbacks(node_name="evaluator", config=trace_config)}
     return cast(
         EvaluatorVerdict,
         structured.invoke(
@@ -146,8 +142,9 @@ def evaluator_node(state: AgentState, config: RunnableConfig | None = None) -> d
 
     try:
         thread_id = (config or {}).get("configurable", {}).get("thread_id")
-        model_config: RunnableConfig = {**(config or {}), "configurable": {**(config or {}).get("configurable", {}), "model_settings": state.model_settings}}
-        verdict = evaluate_draft_report(state.draft_report, conversation_id=thread_id, evidence=state.evidence, config=model_config)
+        verdict = evaluate_draft_report(
+            state.draft_report, conversation_id=thread_id, evidence=state.evidence, config=with_saved_model(config, state.model_settings)
+        )
         print(f"\n🧪 Evaluator verdict: {verdict.verdict.upper()}")
         for reason in verdict.reasons:
             print(f"   - {reason}")

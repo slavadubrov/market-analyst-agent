@@ -18,6 +18,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from market_analyst.nodes.guardian import guardian_node
 from market_analyst.nodes.trade_executor import trade_executor_node
+from market_analyst.runtime.failures import RunRefused
 from market_analyst.runtime.ownership import serialized_run
 from market_analyst.schemas import (
     AgentState,
@@ -123,7 +124,7 @@ def run_trade(
         amount_usd: Trade amount in USD
         reason: Reasoning for the trade
         checkpointer: Optional PostgresSaver for persistence
-        thread_id: Optional thread ID for resuming
+        thread_id: Optional thread ID; a new trade needs a new one
 
     Returns:
         Result dict with trade status and thread_id
@@ -154,6 +155,8 @@ def run_trade(
     # Configure thread
     thread_id = thread_id or str(uuid.uuid4())
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    if checkpointer and graph.get_state(config).values:
+        raise RunRefused("Thread already exists; use a new thread ID for a new trade")
 
     # Run the graph
     result = graph.invoke(initial_state, config, durability="sync" if checkpointer else None)
@@ -171,6 +174,46 @@ def run_trade(
         "executed": result.get("trade_executed", False),
         "requires_approval": requires_approval,
         "guardian_result": result.get("guardian_result"),
+    }
+
+
+def decide_trade(graph: CompiledStateGraph, thread_id: str, approve: bool, modified_amount: float | None) -> dict:
+    """Carry out a person's decision about the trade that waits in this graph."""
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    current_state = graph.get_state(config)
+
+    if not current_state or not current_state.values:
+        raise ValueError(f"No state found for thread {thread_id}")
+    if "compliance_officer" not in current_state.next:
+        reason = current_state.values.get("error")
+        raise ValueError("Trade is not awaiting human approval" + (f": {reason}" if reason else ""))
+
+    if not approve:
+        print("\n❌ Trade rejected by human reviewer")
+        # as_node="execute" ends the run here. Without it the graph still waits for a
+        # decision, and a later approval would execute the rejected trade.
+        graph.update_state(config, {"trade_approved": False, "error": "Rejected by reviewer"}, as_node="execute")
+        return {"thread_id": thread_id, "executed": False, "rejected": True}
+
+    # Apply modifications if any
+    update_values: dict[str, object] = {"trade_approved": True}
+
+    if modified_amount is not None:
+        pending = current_state.values.get("pending_trade")
+        if pending:
+            pending = TradeRequest.model_validate(pending)
+            pending = TradeRequest.model_validate({**pending.model_dump(), "amount_usd": modified_amount})
+            update_values["pending_trade"] = pending
+            print(f"\n📝 Trade amount modified to: ${modified_amount:,.2f}")
+
+    # Update state and resume execution
+    graph.update_state(config, update_values)
+    result = graph.invoke(None, config, durability="sync")
+
+    return {
+        "thread_id": thread_id,
+        "state": result,
+        "executed": result.get("trade_executed", False),
     }
 
 
@@ -192,42 +235,4 @@ def approve_trade(
     Returns:
         Result dict with execution status
     """
-    graph = create_trade_graph(checkpointer=checkpointer)
-    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-
-    # Get current state
-    current_state = graph.get_state(config)
-
-    if not current_state or not current_state.values:
-        raise ValueError(f"No state found for thread {thread_id}")
-    if "compliance_officer" not in current_state.next:
-        raise ValueError("Trade is not awaiting human approval")
-
-    if not approve:
-        # Reject the trade
-        print("\n❌ Trade rejected by human reviewer")
-        graph.update_state(config, {"trade_approved": False, "error": "Rejected by reviewer"})
-        return {"thread_id": thread_id, "executed": False, "rejected": True}
-
-    # Apply modifications if any
-    update_values: dict[str, object] = {"trade_approved": True}
-
-    if modified_amount is not None:
-        pending = current_state.values.get("pending_trade")
-        if pending:
-            pending = TradeRequest.model_validate(pending)
-            pending = TradeRequest.model_validate({**pending.model_dump(), "amount_usd": modified_amount})
-            update_values["pending_trade"] = pending
-            print(f"\n📝 Trade amount modified to: ${modified_amount:,.2f}")
-
-    # Update state and resume
-    graph.update_state(config, update_values)
-
-    # Resume execution
-    result = graph.invoke(None, config, durability="sync" if checkpointer else None)
-
-    return {
-        "thread_id": thread_id,
-        "state": result,
-        "executed": result.get("trade_executed", False),
-    }
+    return decide_trade(create_trade_graph(checkpointer=checkpointer), thread_id, approve, modified_amount)

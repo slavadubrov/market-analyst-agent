@@ -4,6 +4,7 @@ This file provides a web interface for the Market Analyst Agent,
 offering similar functionality to the CLI but in a browser-based environment.
 """
 
+import logging
 import uuid
 from typing import Any
 
@@ -14,10 +15,15 @@ from market_analyst.constants import DEFAULT_MODEL_KEY, MODEL_MAP
 from market_analyst.llm import ModelSettings
 from market_analyst.memory import get_checkpointer, get_long_term_memory
 from market_analyst.nodes.reporter import format_report_for_display
+from market_analyst.runtime.failures import RunFailed, StepFailed
+from market_analyst.runtime.idempotency import OperationUncertain
+from market_analyst.runtime.intervention import ProviderIntervention
+from market_analyst.runtime.ownership import RunBusy
 from market_analyst.schemas import DraftReport, ExecutionMode, UserProfile
 from market_analyst.utils import get_state_attr
 from market_analyst.workflows.analysis_workflow import (
     approve_and_publish,
+    load_saved_request,
     run_analysis,
 )
 from market_analyst.workflows.combined_workflow import (
@@ -29,6 +35,20 @@ from market_analyst.workflows.trade_workflow import approve_trade, run_trade
 
 # Load environment variables
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# The texts of these errors are written for the person who uses the program. Any other
+# text, for example from the database driver, can name hosts and accounts.
+READABLE_ERRORS = (ValueError, RunBusy, RunFailed, StepFailed, OperationUncertain, ProviderIntervention)
+
+
+def _error_message(error: Exception) -> str:
+    """Show an error that was written for the reader, and send any other error to the log."""
+    if isinstance(error, READABLE_ERRORS):
+        return f"❌ {error}"
+    logger.error("Request failed", exc_info=error)
+    return "❌ Could not complete the request. The log shows the reason."
 
 
 def set_profile(user_id: str, risk_tolerance: str | None, horizon: str | None) -> str:
@@ -55,8 +75,8 @@ def set_profile(user_id: str, risk_tolerance: str | None, horizon: str | None) -
 
         store.save_profile(user_id, profile)
         return f"✅ Profile updated for user: {user_id}\nRisk Tolerance: {profile.risk_tolerance}\nInvestment Horizon: {profile.investment_horizon}"
-    except Exception:
-        return "⚠️ Could not save the profile."
+    except Exception as e:
+        return _error_message(e)
 
 
 def format_report_markdown(report: DraftReport | dict[str, Any] | None) -> str:
@@ -79,55 +99,44 @@ def run_analysis_ui(
     model: str,
     mode: str,
     thread_id_input: str,
-    resume_thread_id: str,
 ) -> tuple:
-    """Run analysis workflow from the UI.
+    """Start an analysis, or continue the saved run with the given thread ID.
 
     Args:
         query: Stock analysis query (e.g., 'Analyze NVDA').
         user_id: User identifier for profile lookup.
         model: Model selection key (e.g., 'sonnet', 'haiku').
         mode: Execution mode ('auto', 'deep', 'flash').
-        thread_id_input: Optional thread ID for resuming.
-        resume_thread_id: Alternative thread ID for resuming.
+        thread_id_input: Thread ID of a saved run. It continues with its own question and model.
 
     Returns:
         Tuple of (report_markdown, status_message, thread_id, approval_group_visibility).
     """
 
-    # Use provided thread ID or generate new ones
-    if resume_thread_id:
-        thread_id = resume_thread_id
-    elif thread_id_input:
-        thread_id = thread_id_input
-    else:
-        thread_id = str(uuid.uuid4())
-
-    # Set model
-
-    # Determine mode
-    force_mode = None
-    if mode == "deep":
-        force_mode = ExecutionMode.DEEP_RESEARCH
-    elif mode == "flash":
-        force_mode = ExecutionMode.FLASH_BRIEFING
-
-    status_msg = f"Started analysis with Thread ID: {thread_id}"
+    thread_id = thread_id_input or str(uuid.uuid4())
+    status_msg = f"Thread ID: {thread_id}"
 
     try:
         checkpointer = get_checkpointer()
-    except Exception:
+    except Exception as e:
+        if thread_id_input:
+            return _error_message(e), status_msg, thread_id, gr.update(visible=False)
+        logger.warning("No checkpoint storage", exc_info=e)
         checkpointer = None
         status_msg += "\n(Running without persistence)"
 
     try:
+        saved = load_saved_request(thread_id, checkpointer) if thread_id_input and checkpointer else None
+        if saved:
+            status_msg += f"\nResumed: {saved['query']}"
         result = run_analysis(
-            query=query,
+            query=saved["query"] if saved else query,
             user_id=user_id,
             thread_id=thread_id,
             checkpointer=checkpointer,
-            force_mode=force_mode,
+            force_mode=_parse_force_mode(mode),
             model_settings=ModelSettings.from_env(model),
+            retry_delivery=saved is not None,
         )
 
         report_md = ""
@@ -143,8 +152,8 @@ def run_analysis_ui(
             status_msg += "\n\n✅ Analysis complete!"
             return report_md, status_msg, thread_id, gr.update(visible=False)
 
-    except Exception:
-        return "❌ Could not complete the request.", status_msg, thread_id, gr.update(visible=False)
+    except Exception as e:
+        return _error_message(e), status_msg, thread_id, gr.update(visible=False)
 
 
 def approve_report_ui(thread_id):
@@ -167,24 +176,19 @@ def approve_report_ui(thread_id):
         else:
             return "⚠️ Report could not be published", "Failed"
 
-    except Exception:
-        return "❌ Could not complete the request.", "Error"
+    except Exception as e:
+        return _error_message(e), "Error"
 
 
 def run_trade_ui(action, ticker, amount, reason):
     """Run trade workflow."""
-    try:
-        checkpointer = get_checkpointer()
-    except Exception:
-        checkpointer = None
-
     try:
         result = run_trade(
             action=action.lower(),
             ticker=ticker,
             amount_usd=float(amount),
             reason=reason,
-            checkpointer=checkpointer,
+            checkpointer=get_checkpointer(),
         )
 
         if result.get("error"):
@@ -204,8 +208,8 @@ def run_trade_ui(action, ticker, amount, reason):
             reason_blocked = guardian_result.reason if guardian_result else "Unknown"
             return f"❌ Trade blocked: {reason_blocked}", "", gr.update(visible=False)
 
-    except Exception:
-        return "❌ Could not complete the request.", "", gr.update(visible=False)
+    except Exception as e:
+        return _error_message(e), "", gr.update(visible=False)
 
 
 def approve_trade_ui(thread_id, decision, modified_amount):
@@ -231,8 +235,8 @@ def approve_trade_ui(thread_id, decision, modified_amount):
         else:
             return "⚠️ Trade could not be processed"
 
-    except Exception:
-        return "❌ Could not complete the request."
+    except Exception as e:
+        return _error_message(e)
 
 
 def approve_combined_trade_ui(thread_id, decision, modified_amount):
@@ -249,8 +253,8 @@ def approve_combined_trade_ui(thread_id, decision, modified_amount):
         if result.get("rejected"):
             return "❌ Trade rejected by reviewer"
         return "🎉 Trade approved and executed!" if result.get("executed") else "⚠️ Trade could not be processed"
-    except Exception:
-        return "❌ Could not complete the request."
+    except Exception as e:
+        return _error_message(e)
 
 
 def _parse_force_mode(mode):
@@ -265,6 +269,12 @@ def _parse_force_mode(mode):
 def _handle_combined_result(result, status_log, thread_id):
     """Process combined workflow result into UI return values."""
     report_md = ""
+
+    if result.get("needs_revision"):
+        status_log += "\n❌ Draft needs revision: " + "; ".join(result["state"].get("evaluator_reasons", []))
+        if result.get("draft_report"):
+            report_md = format_report_for_display(result["draft_report"])
+        return status_log, report_md, thread_id, gr.update(visible=False), "", gr.update(visible=False)
 
     if result.get("requires_report_approval"):
         status_log += "\n⏸️ PAUSED - Awaiting report approval"
@@ -299,13 +309,6 @@ def _handle_combined_result(result, status_log, thread_id):
 def run_combined_ui(query, user_id, model, mode, trade_amount):
     """Run combined workflow."""
     thread_id = str(uuid.uuid4())
-    force_mode = _parse_force_mode(mode)
-
-    try:
-        checkpointer = get_checkpointer()
-    except Exception:
-        checkpointer = None
-
     status_log = f"Started combined workflow with Thread ID: {thread_id}\n"
 
     try:
@@ -313,15 +316,15 @@ def run_combined_ui(query, user_id, model, mode, trade_amount):
             query=query,
             user_id=user_id,
             thread_id=thread_id,
-            checkpointer=checkpointer,
-            force_mode=force_mode,
+            checkpointer=get_checkpointer(),
+            force_mode=_parse_force_mode(mode),
             model_settings=ModelSettings.from_env(model),
             trade_amount=float(trade_amount),
         )
         return _handle_combined_result(result, status_log, thread_id)
 
-    except Exception:
-        return "❌ Could not complete the request.", "", thread_id, gr.update(visible=False), "", gr.update(visible=False)
+    except Exception as e:
+        return _error_message(e), "", thread_id, gr.update(visible=False), "", gr.update(visible=False)
 
 
 def approve_combined_report_ui(thread_id):
@@ -357,8 +360,8 @@ def approve_combined_report_ui(thread_id):
 
         return status_update, trade_info, trade_vis
 
-    except Exception:
-        return "❌ Could not complete the request.", "", gr.update(visible=False)
+    except Exception as e:
+        return _error_message(e), "", gr.update(visible=False)
 
 
 # Build the Interface
@@ -388,7 +391,6 @@ with gr.Blocks(title="Market Analyst Agent") as demo:
                     a_model = gr.Dropdown(choices=list(MODEL_MAP.keys()), value=DEFAULT_MODEL_KEY, allow_custom_value=True, label="Model")
                     a_mode = gr.Dropdown(choices=["auto", "deep", "flash"], value="auto", label="Mode")
                     a_thread_id_input = gr.Textbox(label="Thread ID (Optional - for resuming)", placeholder="Leave empty for new analysis")
-                    a_resume_thread = gr.Textbox(label="Resume Thread ID (Alternative)", visible=False)  # Helper for interruption
 
                     a_run_btn = gr.Button("Run Analysis", variant="primary")
 
@@ -404,7 +406,7 @@ with gr.Blocks(title="Market Analyst Agent") as demo:
 
             a_run_btn.click(
                 run_analysis_ui,
-                inputs=[a_query, a_user_id, a_model, a_mode, a_thread_id_input, a_resume_thread],
+                inputs=[a_query, a_user_id, a_model, a_mode, a_thread_id_input],
                 outputs=[a_report, a_status, a_current_thread, a_approve_group],
             )
 

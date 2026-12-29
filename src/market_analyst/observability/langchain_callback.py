@@ -12,7 +12,7 @@ step. We use those notifications to:
 
 Why a callback instead of explicit ``llm_span()`` wrappers everywhere: a single
 ``executor_node`` invocation can spawn many LLM and tool calls inside the
-``create_react_agent`` loop. Wrapping the outer call loses the inner detail.
+``create_agent`` loop. Wrapping the outer call loses the inner detail.
 Callbacks attach to every step, so a six-step ReAct trace becomes six spans
 plus their tool children, not one opaque "executor" span.
 
@@ -24,7 +24,7 @@ Usage:
         agent_name="market-analyst.executor",
         workflow_name="research_then_write",
         conversation_id=thread_id,
-        model="claude-sonnet-4-5",
+        model="gpt-5.6-luna",
     )
     result = react_agent.invoke({"messages": [...]}, config={"callbacks": callbacks})
 """

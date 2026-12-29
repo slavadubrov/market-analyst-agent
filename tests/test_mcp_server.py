@@ -43,7 +43,7 @@ def test_invoke_tool_propagates_validation_errors(mocker):
 
     out = invoke_tool("get_stock_snapshot", {"ticker": "123BAD"})
     payload: dict[str, Any] = json.loads(out)
-    assert "error" in payload
+    assert "Invalid ticker format: 123BAD" in payload["error"]
 
 
 def test_tool_table_has_expected_entries():

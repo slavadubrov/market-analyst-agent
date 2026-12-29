@@ -27,7 +27,7 @@ def serialized_run(function):
         thread_id = bound.arguments.get("thread_id") or str(uuid.uuid4())
         bound.arguments["thread_id"] = thread_id
         workspace = ensure_thread_workspace(thread_id)
-        # ponytail: local kernel lock; multiple hosts require DB leases with fencing.
+        # The lock works on one computer. Workers on several computers need a lease in the database.
         with (workspace / ".run.lock").open("a") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

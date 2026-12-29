@@ -5,19 +5,25 @@ This is where the token efficiency comes from - NO LLM calls between tool execut
 """
 
 import concurrent.futures
+import json
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from market_analyst.nodes._telemetry import AGENT_NS, get_conversation_id
 from market_analyst.observability import tool_span
 from market_analyst.runtime.evidence import record_evidence
+from market_analyst.runtime.failures import StepFailed
 from market_analyst.schemas import AgentState, ReWOOPlanStep
 from market_analyst.tools.registry import tool_registry
 
 TOOL_REGISTRY = tool_registry()
+
+
+class InvalidPlan(ValueError):
+    """A planned call that can never work. The plan is saved, so it would fail again."""
 
 
 def references(value):
@@ -71,30 +77,39 @@ def execute_tool(
     conversation_id: str | None = None,
     registry: dict[str, BaseTool] | None = None,
 ) -> str:
-    """Execute a single tool call, substituting variable references."""
+    """Execute a single tool call, substituting variable references.
+
+    Raises ``InvalidPlan`` when the plan itself is wrong. Any other error can be
+    temporary.
+    """
     tool_fn = (TOOL_REGISTRY if registry is None else registry).get(step.tool_name)
     if not tool_fn:
-        return f"Error: Unknown tool '{step.tool_name}'"
+        raise InvalidPlan(f"unknown tool {step.tool_name}")
 
     resolved_args = resolve_arguments(step.tool_args, results)
-
     try:
-        with tool_span(
-            tool_name=step.tool_name,
-            agent_name=f"{AGENT_NS}.rewoo_worker",
-            conversation_id=conversation_id,
-            tool_call_id=step.step_id,
-        ):
-            result = tool_fn.invoke(resolved_args)
-        if isinstance(result, BaseModel):
-            return result.model_dump_json()
-        if isinstance(result, (dict, list)):
-            import json
+        tool_fn.get_input_schema().model_validate(resolved_args)
+    except ValidationError as exc:
+        reasons = "; ".join(f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in exc.errors())
+        raise InvalidPlan(f"wrong arguments for {step.tool_name}: {reasons}") from exc
 
-            return json.dumps(result)
-        return str(result)
-    except Exception:
-        return f"Error executing {step.tool_name}"
+    with tool_span(
+        tool_name=step.tool_name,
+        agent_name=f"{AGENT_NS}.rewoo_worker",
+        conversation_id=conversation_id,
+        tool_call_id=step.step_id,
+    ):
+        result = tool_fn.invoke(resolved_args)
+    if isinstance(result, BaseModel):
+        return result.model_dump_json()
+    if isinstance(result, (dict, list)):
+        return json.dumps(result)
+    text = str(result)
+    if text.startswith("Blocked"):
+        raise InvalidPlan(f"{step.tool_name}: {text}")
+    if text.startswith("Error"):
+        raise RuntimeError(text)
+    return text
 
 
 def rewoo_worker_node(state: AgentState, config: RunnableConfig | None = None) -> dict:
@@ -102,53 +117,43 @@ def rewoo_worker_node(state: AgentState, config: RunnableConfig | None = None) -
     if state.error:
         return {"error": state.error}
     if not state.rewoo_plan:
-        return {"error": state.error or "No ReWOO plan to execute"}
+        return {"error": "No ReWOO plan to execute"}
 
+    selected = (config or {}).get("configurable", {}).get("tools")
     try:
         dependencies = validate_plan(state.rewoo_plan)
-    except ValueError:
-        return {"error": "Invalid ReWOO plan. Check step IDs and dependencies."}
+        unknown = {step.tool_name for step in state.rewoo_plan} - tool_registry(selected).keys()
+        if unknown:
+            raise InvalidPlan(f"unknown tool {', '.join(sorted(unknown))}")
+    except ValueError as exc:
+        return {"error": f"Invalid ReWOO plan: {exc}"}
 
     print(f"\n🔧 Executing {len(state.rewoo_plan)} tool calls...")
 
-    available = tool_registry((config or {}).get("configurable", {}).get("tools"))
-    if any(step.tool_name not in available for step in state.rewoo_plan):
-        return {"error": "Plan references a tool outside the configured registry"}
     conversation_id = get_conversation_id(config)
+    call_options: dict[str, Any] = {"conversation_id": conversation_id} if conversation_id else {}
+    if selected is not None:
+        call_options["registry"] = tool_registry(selected)
     results: dict[str, str] = {}
-    updated_by_id: dict[str, ReWOOPlanStep] = {}
     pending = {step.step_id: step for step in state.rewoo_plan}
 
     while pending:
         ready = [step for step in pending.values() if all(dep in results for dep in dependencies[step.step_id])]
-        if not ready:
-            unresolved = ", ".join(pending)
-            return {"error": f"Unresolvable ReWOO dependencies: {unresolved}"}
-
         print(f"   ⚡ Executing {len(ready)} ready tool(s) in parallel...")
-        trace_args: dict[str, Any] = {"conversation_id": conversation_id} if conversation_id else {}
-        selected = (config or {}).get("configurable", {}).get("tools")
-        if selected is not None:
-            trace_args["registry"] = tool_registry(selected)
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(ready))) as executor:
-            future_to_step = {executor.submit(execute_tool, step, results, **trace_args): step for step in ready}
+            future_to_step = {executor.submit(execute_tool, step, results, **call_options): step for step in ready}
             for future in concurrent.futures.as_completed(future_to_step):
                 step = future_to_step[future]
-                result = future.result()
-                results[step.step_id] = result
-                updated_by_id[step.step_id] = step.model_copy(update={"result": result})
+                try:
+                    results[step.step_id] = future.result()
+                except InvalidPlan as exc:
+                    return {"error": f"Invalid ReWOO plan: {exc}"}
+                except Exception as exc:
+                    raise StepFailed(f"{step.tool_name} failed: {exc}") from exc
                 del pending[step.step_id]
                 print(f"   ✅ {step.step_id}: {step.tool_name} complete")
-        failed = [step for step in updated_by_id.values() if (step.result or "").startswith(("Error", "Blocked"))]
-        if failed:
-            return {
-                "error": str(failed[0].result),
-                "rewoo_plan": [updated_by_id.get(step.step_id, step) for step in state.rewoo_plan],
-                "evidence": state.evidence + [record_evidence(step.tool_name, step.result) for step in updated_by_id.values()],
-            }
 
-    updated_steps = [updated_by_id[step.step_id] for step in state.rewoo_plan]
+    updated_steps = [step.model_copy(update={"result": results[step.step_id]}) for step in state.rewoo_plan]
     print(f"   🎯 All {len(updated_steps)} tools executed")
     evidence = state.evidence + [record_evidence(step.tool_name, step.result) for step in updated_steps]
-    errors = [str(step.result) for step in updated_steps if (step.result or "").startswith(("Error", "Blocked"))]
-    return {"rewoo_plan": updated_steps, "evidence": evidence, **({"error": "; ".join(errors)} if errors else {})}
+    return {"rewoo_plan": updated_steps, "evidence": evidence}

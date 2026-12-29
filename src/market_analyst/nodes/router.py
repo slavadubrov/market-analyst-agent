@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from market_analyst.llm import get_structured_model
+from market_analyst.llm import get_structured_model, with_saved_model
 from market_analyst.nodes._telemetry import node_callbacks
 from market_analyst.runtime.intervention import raise_if_intervention
 from market_analyst.schemas import AgentState, ExecutionMode, ResearchData
@@ -76,11 +76,7 @@ def router_node(state: AgentState, config: RunnableConfig | None = None) -> dict
             "research_data": ResearchData(ticker=ticker),
         }
 
-    config = {
-        **(config or {}),
-        "configurable": {**(config or {}).get("configurable", {}), **({"model_settings": state.model_settings} if state.model_settings else {})},
-    }
-    structured_llm = get_structured_model(RouterOutput, config=config)
+    config = with_saved_model(config, state.model_settings)
 
     # Get the user's query
     user_messages = [m for m in state.messages if isinstance(m, HumanMessage)]
@@ -95,6 +91,7 @@ def router_node(state: AgentState, config: RunnableConfig | None = None) -> dict
     ]
 
     try:
+        structured_llm = get_structured_model(RouterOutput, config=config)
         result = cast(
             RouterOutput,
             structured_llm.invoke(

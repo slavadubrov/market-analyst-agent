@@ -15,8 +15,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from market_analyst.llm import get_structured_model
+from market_analyst.llm import get_structured_model, with_saved_model
 from market_analyst.nodes._telemetry import node_callbacks
+from market_analyst.runtime.failures import StepFailed
 from market_analyst.runtime.intervention import raise_if_intervention
 from market_analyst.schemas import AgentState, ReWOOPlanStep
 
@@ -61,11 +62,7 @@ def rewoo_planner_node(state: AgentState, config: RunnableConfig | None = None) 
     Returns:
         Updated state with rewoo_plan
     """
-    config = {
-        **(config or {}),
-        "configurable": {**(config or {}).get("configurable", {}), **({"model_settings": state.model_settings} if state.model_settings else {})},
-    }
-    structured_llm = get_structured_model(ReWOOPlanOutput, config=config)
+    config = with_saved_model(config, state.model_settings)
 
     ticker = state.research_data.ticker if state.research_data else "UNKNOWN"
 
@@ -96,6 +93,7 @@ Output a list of tool calls with:
     ]
 
     try:
+        structured_llm = get_structured_model(ReWOOPlanOutput, config=config)
         result = cast(
             ReWOOPlanOutput,
             structured_llm.invoke(
@@ -115,8 +113,4 @@ Output a list of tool calls with:
 
     except Exception as e:
         raise_if_intervention(e)
-        print(f"\n❌ ReWOO planning failed: {e}")
-        return {
-            "error": f"ReWOO planning failed: {e}",
-            "rewoo_plan": [],
-        }
+        raise StepFailed(f"ReWOO planning failed: {e}") from e

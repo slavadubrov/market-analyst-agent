@@ -138,14 +138,14 @@ def test_write_debug_bundle_creates_expected_files(tmp_path: Path):
 def test_write_debug_bundle_handles_pydantic_state(tmp_path: Path):
     from market_analyst.schemas import AgentState
 
-    state = AgentState(token_budget=1000, tokens_used=50)
+    state = AgentState(trade_amount=250)
     debug_dir = write_debug_bundle(
         thread_id="thread-pyd",
         state=state,
         workspace_root=tmp_path,
     )
     state_data = json.loads((debug_dir / "last_state.json").read_text())
-    assert state_data["token_budget"] == 1000
+    assert state_data["trade_amount"] == 250
 
 
 def test_write_debug_bundle_excludes_debug_dir_from_tarball(tmp_path: Path):

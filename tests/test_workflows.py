@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
 from market_analyst.app import _handle_combined_result, approve_report_ui
 from market_analyst.nodes.rewoo_worker import rewoo_worker_node
@@ -221,6 +222,7 @@ def test_create_combined_graph_smoke(mocker):
 
 def test_run_combined_analysis_raises_workflow_errors(mocker):
     graph = mocker.MagicMock()
+    graph.get_state.return_value.values = {}
     graph.invoke.return_value = {"error": "planning failed"}
     mocker.patch(
         "market_analyst.workflows.combined_workflow.load_user_profile",
@@ -278,7 +280,7 @@ def test_combined_ui_returns_trade_info_as_its_own_output():
     assert outputs[4] == "Policy: default_review\nReason: Needs approval"
 
 
-def test_ui_hides_backend_error(monkeypatch):
+def test_ui_hides_backend_error(monkeypatch, caplog):
     def fail():
         raise RuntimeError("private-marker")
 
@@ -286,3 +288,11 @@ def test_ui_hides_backend_error(monkeypatch):
     message, status = approve_report_ui("thread")
     assert status == "Error"
     assert "private-marker" not in message
+    assert "private-marker" in caplog.text
+
+
+def test_ui_shows_the_reason_when_a_report_cannot_be_approved(monkeypatch):
+    monkeypatch.setattr("market_analyst.app.get_checkpointer", lambda: InMemorySaver())
+    message, status = approve_report_ui("unknown-thread")
+    assert status == "Error"
+    assert "No state found for thread unknown-thread" in message

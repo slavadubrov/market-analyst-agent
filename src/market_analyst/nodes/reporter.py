@@ -9,8 +9,9 @@ from typing import cast
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from market_analyst.llm import get_structured_model
+from market_analyst.llm import get_structured_model, with_saved_model
 from market_analyst.nodes._telemetry import node_callbacks
+from market_analyst.runtime.failures import StepFailed
 from market_analyst.runtime.intervention import raise_if_intervention
 from market_analyst.schemas import AgentState, DraftReport
 
@@ -50,11 +51,7 @@ def reporter_node(state: AgentState, config: RunnableConfig | None = None) -> di
     """
     if state.error:
         return {"error": state.error}
-    config = {
-        **(config or {}),
-        "configurable": {**(config or {}).get("configurable", {}), **({"model_settings": state.model_settings} if state.model_settings else {})},
-    }
-    structured_llm = get_structured_model(DraftReport, temperature=0.3, config=config)
+    config = with_saved_model(config, state.model_settings)
 
     # Compile research findings
     research_summary = ""
@@ -92,6 +89,7 @@ Generate a complete DraftReport with your analysis and recommendation."""
     print(f"\n📝 Generating investment report for {ticker}...")
 
     try:
+        structured_llm = get_structured_model(DraftReport, config=config)
         report = cast(
             DraftReport,
             structured_llm.invoke(
@@ -107,15 +105,11 @@ Generate a complete DraftReport with your analysis and recommendation."""
 
     except Exception as e:
         raise_if_intervention(e)
-        print(f"\n❌ Report generation failed: {str(e)}")
-        return {
-            "error": f"Report generation failed: {str(e)}",
-            "draft_report": None,
-        }
+        raise StepFailed(f"Report generation failed: {e}") from e
 
 
 def format_report_for_display(report: DraftReport) -> str:
-    """Format the draft report for human review."""
+    """Format a report for the terminal and the browser."""
     if not report:
         return "No report generated."
 
@@ -142,6 +136,4 @@ def format_report_for_display(report: DraftReport) -> str:
    Confidence: {report.confidence:.0%}
 
 ╚══════════════════════════════════════════════════════════════════╝
-
-[This report requires your approval before being finalized]
 """

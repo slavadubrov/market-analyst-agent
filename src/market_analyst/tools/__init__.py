@@ -24,7 +24,6 @@ from market_analyst.tools.stock import (
     get_price_history,
     get_stock_snapshot,
 )
-from market_analyst.tools.trade import execute_trade, parse_trade_request
 
 __all__ = [
     # JSON Tool Calling (modality 1)
@@ -33,8 +32,6 @@ __all__ = [
     "get_financials",
     "search_news",
     "search_competitors",
-    "execute_trade",
-    "parse_trade_request",
     # Skills (modality 2)
     "use_skill",
     # CLI-as-Tool (modality 3)
