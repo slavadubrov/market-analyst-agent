@@ -1,7 +1,6 @@
-# OpenTelemetry Collector — receives OTLP, forwards traces to Tempo and
-# metrics to Prometheus. Logs are scraped from worker stdout by Loki via the
-# Docker driver (see docker-compose.yml), so the Collector only handles
-# traces and metrics here.
+# OpenTelemetry Collector — receives OTLP and forwards traces to Tempo.
+# Prometheus reads the metrics from the application itself. No service sends
+# logs yet, so Loki stays empty until you add a log driver.
 #
 # Why a Collector instead of pointing the SDK directly at Tempo: the article's
 # "OpenTelemetry Collector with the GenAI processor and an attribute filter on
@@ -20,16 +19,16 @@ processors:
   batch:
     timeout: 1s
     send_batch_size: 1024
-  # Keep only spans that carry gen_ai.* attributes. The reference repo's
-  # spans all do, so this is a no-op for the demo, but it documents the
-  # filter the article calls out.
+  # Keep only spans that carry gen_ai.* attributes, as the article describes.
+  # All spans of this repository do.
   filter/genai:
     spans:
       include:
         match_type: strict
+        # Without a value, every value matches. A pattern such as ".+" would be
+        # compared as text here, and the filter would drop every span.
         attributes:
           - key: gen_ai.operation.name
-            value: ".+"
 
 exporters:
   otlp/tempo:
