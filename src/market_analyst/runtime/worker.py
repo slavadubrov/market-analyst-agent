@@ -1,7 +1,9 @@
 """Recover queued analyses. Success/approval waits are acknowledged; failures retry.
 
-After three deliveries a failure is atomically recorded in the dead-letter stream.
-One shared workspace volume is required; this is a single-host teaching runtime.
+A failed step is repeated by the next delivery. After three deliveries the job is
+atomically recorded in the dead-letter stream, and at once when another attempt
+cannot help. One shared workspace volume is required; this is a single-host
+teaching runtime.
 """
 
 from __future__ import annotations
@@ -11,9 +13,11 @@ import os
 import signal
 import socket
 import sys
+from dataclasses import asdict
 from typing import Any
 
 from market_analyst.memory import get_checkpointer
+from market_analyst.runtime.failures import RunFailed, RunRefused
 from market_analyst.runtime.harness import harness_run
 from market_analyst.runtime.intervention import ProviderIntervention
 from market_analyst.runtime.ownership import RunBusy
@@ -28,6 +32,8 @@ from market_analyst.schemas import ExecutionMode
 
 logger = logging.getLogger(__name__)
 
+# Another attempt cannot repair these.
+FINAL_FAILURES = (RunFailed, RunRefused, ProviderIntervention)
 
 _shutdown_requested = False
 
@@ -106,10 +112,8 @@ def run_forever(consumer_name: str | None = None) -> None:
             # The harness wrote a debug bundle; log + continue so one bad job
             # doesn't take the worker down.
             logger.exception("Job %s failed: %s", job.message_id, exc)
-            if isinstance(exc, ProviderIntervention) or job.deliveries >= 3:
-                from dataclasses import asdict
-
-                dead_letter(job.message_id, asdict(job), type(exc).__name__)
+            if isinstance(exc, FINAL_FAILURES) or job.deliveries >= 3:
+                dead_letter(job.message_id, asdict(job), f"{type(exc).__name__}: {exc}")
             continue
         ack(job.message_id)
 

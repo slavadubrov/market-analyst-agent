@@ -1,4 +1,3 @@
-import json
 import os
 
 import pandas as pd
@@ -18,12 +17,6 @@ from market_analyst.tools.stock import (
     get_financials,
     get_price_history,
     get_stock_snapshot,
-)
-from market_analyst.tools.trade import (
-    TradeAction,
-    TradeRequest,
-    execute_trade,
-    parse_trade_request,
 )
 
 # --- Test Input Validation ---
@@ -188,47 +181,6 @@ def test_search_competitors(mocker):
     assert "AAPL" in call_args.kwargs["query"]
     assert "competitors" in call_args.kwargs["query"]
     assert isinstance(result, NewsSearchResult)
-
-
-# --- Test Trade Tool ---
-
-
-def test_execute_trade_returns_valid_request():
-    """Test execute_trade returns formatted string."""
-    result = execute_trade.invoke(
-        {
-            "action": "buy",
-            "ticker": "NVDA",
-            "amount_usd": 5000,
-            "reason": "Strong earnings",
-        }
-    )
-
-    assert result.startswith("TRADE_REQUEST:")
-
-    json_str = result.replace("TRADE_REQUEST:", "")
-    data = json.loads(json_str)
-
-    assert data["action"] == "buy"
-    assert data["ticker"] == "NVDA"
-    assert data["amount_usd"] == 5000
-
-
-def test_parse_trade_request_valid():
-    """Test parsing a valid trade request string."""
-    request_str = 'TRADE_REQUEST:{"action": "sell", "ticker": "TSLA", "amount_usd": 1000, "reason": "Overvalued"}'
-
-    req = parse_trade_request(request_str)
-
-    assert isinstance(req, TradeRequest)
-    assert req.action == TradeAction.SELL
-    assert req.ticker == "TSLA"
-
-
-def test_parse_trade_request_invalid():
-    """Test parsing invalid string returns None."""
-    assert parse_trade_request("Not a trade request") is None
-    assert parse_trade_request("TRADE_REQUEST:not-json") is None
 
 
 # --- Test Skills (Modality 2) ---
@@ -399,17 +351,3 @@ def test_cli_timeout_handling(mocker):
 
     result = cli_list_reports.invoke({})
     assert "timed out" in result
-
-
-def test_skill_files_must_be_regular_bounded_and_local(tmp_path):
-    from market_analyst.tools.skills import load_skill_metadata
-
-    directory = tmp_path / "skills"
-    directory.mkdir()
-    content = "---\nname: sample\ndescription: example\n---\nbody"
-    external = tmp_path / "outside.md"
-    external.write_text(content)
-    (directory / "link.md").symlink_to(external)
-    (directory / "large.md").write_text(content + "x" * 65536)
-    (directory / "regular.md").write_text(content)
-    assert [s.path.name for s in load_skill_metadata(directory)] == ["regular.md"]

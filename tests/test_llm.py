@@ -1,7 +1,7 @@
 import pytest
 from langchain_openai import ChatOpenAI
 
-from market_analyst.llm import get_chat_model, get_structured_model
+from market_analyst.llm import ModelSettings, get_chat_model, get_structured_model
 
 
 def test_openai_is_used_when_its_key_is_available(mocker):
@@ -18,25 +18,29 @@ def test_openai_is_used_when_its_key_is_available(mocker):
 def test_anthropic_can_be_selected_explicitly(mocker):
     mocker.patch.dict(
         "os.environ",
-        {
-            "OPENAI_API_KEY": "test",
-            "MARKET_ANALYST_PROVIDER": "anthropic",
-            "MARKET_ANALYST_MODEL": "claude-haiku",
-        },
+        {"OPENAI_API_KEY": "test", "ANTHROPIC_API_KEY": "test", "MARKET_ANALYST_PROVIDER": "anthropic", "MARKET_ANALYST_MODEL": "claude-haiku"},
         clear=True,
     )
     chat_anthropic = mocker.patch("market_analyst.llm.ChatAnthropic")
 
-    get_chat_model(temperature=0.3)
+    get_chat_model()
 
-    chat_anthropic.assert_called_once_with(
-        model_name="claude-haiku",
-        temperature=0.3,
-        timeout=90,
-        max_tokens_to_sample=4096,
-        stop=None,
-        max_retries=0,
-    )
+    chat_anthropic.assert_called_once_with(model_name="claude-haiku", timeout=90, max_tokens_to_sample=20_000, stop=None, max_retries=0)
+
+
+@pytest.mark.parametrize(
+    ("environment", "reason"),
+    [
+        ({}, "Set OPENAI_API_KEY or ANTHROPIC_API_KEY"),
+        ({"MARKET_ANALYST_PROVIDER": "anthropic", "OPENAI_API_KEY": "test"}, "Set ANTHROPIC_API_KEY"),
+        ({"MARKET_ANALYST_PROVIDER": "compatible", "MARKET_ANALYST_BASE_URL": "http://localhost:4000/v1"}, "Set MARKET_ANALYST_API_KEY"),
+    ],
+)
+def test_a_missing_key_is_named(mocker, environment, reason):
+    mocker.patch.dict("os.environ", environment, clear=True)
+
+    with pytest.raises(ValueError, match=reason):
+        ModelSettings.from_env()
 
 
 def test_unknown_provider_is_rejected(mocker):

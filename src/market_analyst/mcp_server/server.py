@@ -117,7 +117,7 @@ def invoke_tool(name: str, arguments: dict[str, Any]) -> str:
     try:
         return fn(**arguments)
     except Exception as exc:
-        return json.dumps({"error": "Tool invocation failed", "type": type(exc).__name__})
+        return json.dumps({"error": str(exc), "type": type(exc).__name__})
 
 
 def authenticated_http_app(server: Any, host: str) -> Any:

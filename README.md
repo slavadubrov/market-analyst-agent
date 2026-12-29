@@ -1,129 +1,114 @@
 # Market Analyst Agent
 
-Learn how an agent turns a request into tool calls, evidence, a draft, and a review decision. This is the runnable companion to **Engineering the Agentic Stack**. Trading is simulated; the reports are educational examples, not investment advice.
+An agent that researches a stock and writes a draft report. It waits for your approval before it publishes a report, and
+before every trade above $500.
 
-![Review a financial report before any simulated trade. Request, analysis, review.](docs/workflow.svg)
+This is the code of my article series "Engineering the Agentic Stack", for engineers who want to run and change an agent
+with planning, tools, memory, approvals and recovery. The [table below](#where-to-read-the-code) links the six articles.
+The trades are simulated, and the reports are examples, not investment advice.
 
-Start with the offline example. It uses the real workflow and checkpoint machinery with synthetic data, so you can understand the control flow before configuring providers or databases.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/when-a-run-breaks.dark.svg">
+  <img alt="A run goes from a question over plan, research, draft and judge to a published report and a simulated trade. It waits for you before every report and before trades above $500. After a model timeout, or when the process is killed in step 3 or after the file was written, the run goes on. When the judge model does not answer, or the process is killed during the trade, you decide. An unknown tool, a price that is missing three times, data older than 24 hours and a rejected trade end the run." src="docs/diagrams/when-a-run-breaks.svg" width="840">
+</picture>
 
-## Start in three commands
+## Try it without an API key
 
-The project uses a temporary [Pillow source pin](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
-for GHSA-rr9w-vmjp-9cg9. Install Git, a C compiler and the libjpeg and zlib
-development headers before syncing. Remove the pin once a patched release ships.
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then from this checkout:
-
-```bash
-uv sync --locked
-uv run python examples/offline.py
-uv run pytest
-```
-
-Python 3.12+ is required; uv can install the project's Python version. The example needs no keys, Docker, or network calls after installation. It executes an injected quote tool, saves a checkpoint, retries the same run without repeating the tool, and stops before publication. Planning and report writing are deterministic fixtures, not model-quality evaluations.
-
-Use the locked uv environment for Redis checkpoints. LangGraph Redis still declares
-`orjson`, so `uv pip check` reports it missing. The project uses
-[meteorjson's compatibility module](https://github.com/trailofbits/meteorjson)
-for those imports. Installing the wheel alone with pip can bring back `orjson`.
-Review this replacement before upstream support ends on May 31, 2027.
-
-The default tests are offline. Integration tests are explicitly enabled below.
-
-## Run with a model
+You need [uv](https://docs.astral.sh/uv/) and Make. The setup downloads about 150 MB:
 
 ```bash
-cp .env.example .env
+git clone https://github.com/slavadubrov/market-analyst-agent
+cd market-analyst-agent
+make setup
+make demo
 ```
 
-Set a unique `POSTGRES_PASSWORD` in `.env` before using Compose or PostgreSQL. Set `OPENAI_API_KEY` and, for news searches, `TAVILY_API_KEY`. Restart the CLI/worker process after changing `.env`; restart the Gradio server for UI changes. Do not put credentials in run settings or commit `.env`.
+`make demo` runs the real workflow with a fixed plan, an invented price and no model. Then it delivers the same job a
+second time. The tool does not run again, and the report still waits for an approval:
+
+```text
+OFFLINE PASS: injected tool ran; checkpoint replay retained its result; publication awaits approval.
+```
+
+`make run-trade` asks for a trade of $5,000 and prints why it needs a review.
+
+## Research a stock
+
+You need an `OPENAI_API_KEY`, and a `TAVILY_API_KEY` for the news search. [Tavily](https://app.tavily.com) gives 1,000
+free credits a month; one search costs 2. Without this key a run stops when the model plans a search.
 
 ```bash
-uv run market-analyst "Give a short NVDA briefing" --mode flash --no-persist
-uv run market-analyst "Research NVDA" --mode deep --model gpt-5.6-sol --no-persist
+cp .env.example .env    # then add your two keys
+uv run market-analyst "NVDA price update" --mode flash --no-persist
 ```
 
-`--no-persist` disables database access and publication. It uses a default profile, still writes local progress/debug artifacts, and returns a draft with an evaluator verdict. A failed verdict means the draft needs revision, even if every API request succeeded.
+The command prints the plan, each tool call, the verdict and the draft. These lines come from a run with a scripted model:
 
-For a small live smoke test that only needs a model key and Yahoo Finance:
+```text
+⚡ ReWOO Plan created with 3 parallel tool calls:
+   #E1 = get_stock_snapshot({'ticker': 'NVDA'})
+   #E2 = search_news({'query': 'NVDA recent news'})
+   #E3 = get_price_history({'ticker': 'NVDA', 'period': '3mo'})
+🧪 Evaluator verdict: PASS
+🎯 RECOMMENDATION: BUY
+   Confidence: 70%
+```
+
+`--no-persist` needs no database. The draft is not saved, so you cannot approve it later. For Claude or a gateway such as
+LiteLLM, see [Choose another model](docs/setup.md#choose-another-model).
+
+## Flash or deep
+
+- **Flash** plans all tool calls at once, runs them at the same time and writes the draft from the data. Use it for a
+  price or news update.
+- **Deep** plans research steps. In each step the model picks a tool, reads the result and writes down a finding for the
+  next steps. Use it when the next question depends on an earlier answer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/what-each-call-reads.dark.svg">
+  <img alt="One bar for each model call. Flash makes 4 calls and reads 4,712 tokens. Deep makes 13 calls and reads 24,954 tokens, and 16,704 of them are the descriptions of all nine tools, sent again in each of nine step calls. In flash the call that writes the draft reads the tool data. In deep it reads only the findings of the steps." src="docs/diagrams/what-each-call-reads.svg" width="840">
+</picture>
+
+Without `--mode`, a model call chooses one of them. In both modes the judge, a separate model call, compares the draft
+with the tool data. You cannot approve a draft with the verdict `fail`.
+
+The default model `gpt-5.6-luna` costs $0.20 per million input tokens and $1.20 per million output tokens (December
+2026). One answer has at most 4,096 tokens, so these two runs cost at most about 2 and 7 cents.
+`uv run python examples/compare_modes.py` prints the numbers of the figure without a key.
+
+## Approve, publish, trade
+
+To approve a draft later, the run must be saved. PostgreSQL, Qdrant and Redis run in Docker:
 
 ```bash
-uv run python scripts/live_smoke.py --mode flash
-uv run python scripts/live_smoke.py --mode deep
+make db-up
+uv run market-analyst "Research NVDA"    # ends with the thread ID and the approval command
+uv run market-analyst --approve --thread-id <id>
+uv run market-analyst --list-reports
 ```
 
-These make real API calls. They check execution and evidence collection; they do not assert that the report passes editorial review.
+`--approve` writes a file such as `memory/documents/research/NVDA_deep_42f20bfc8b571563.json`. The number is a hash of
+the user and the report, so a second approval writes the same file. With `--edit-recommendation hold` you change the
+recommendation, and the judge checks the draft again. If a model or a tool failed, `--resume --thread-id <id>` continues
+at the failed step.
 
-### Choose a provider or deployment
+With `--combined --trade-amount 1000`, an approved `buy` or `sell` report leads to a trade request. Fixed rules decide:
 
-| Setting | Behavior |
+| Request | What happens |
 | --- | --- |
-| `MARKET_ANALYST_PROVIDER=auto` | Default: OpenAI if its key exists, otherwise Anthropic |
-| `MARKET_ANALYST_PROVIDER=openai` | Direct OpenAI Responses API; default model `gpt-5.6-luna` |
-| `MARKET_ANALYST_PROVIDER=anthropic` | Direct Anthropic adapter; set `ANTHROPIC_API_KEY` |
-| `MARKET_ANALYST_PROVIDER=compatible` | OpenAI Chat Completions interface for LiteLLM or another compatible endpoint |
-| `MARKET_ANALYST_MODEL` | Provider model ID or gateway deployment name; `--model` overrides it |
+| buy or sell, up to $500 | It runs at once. |
+| buy or sell, above $500 | It waits for `--approve-trade` or `--reject-trade`. |
+| `delete_portfolio`, `delete_logs` | It is always refused. |
 
-Arbitrary names such as `o3` or `team/research-model` are preserved. Historical `sonnet` and `haiku` aliases still work. Models must support tool calling and structured responses; an OpenAI-shaped endpoint alone does not establish feature parity.
+`make run-ui` shows the same steps in the browser, on http://127.0.0.1:7860. Runs can also come from a
+[queue](docs/setup.md#run-jobs-from-a-queue) with one or more workers.
 
-**LiteLLM connection:** configure your gateway, then set:
-
-```dotenv
-MARKET_ANALYST_PROVIDER=compatible
-MARKET_ANALYST_BASE_URL=http://localhost:4000/v1
-MARKET_ANALYST_API_KEY=your-gateway-key
-MARKET_ANALYST_MODEL=research-model
-```
-
-The application's existing OpenAI client can [connect directly to LiteLLM](https://docs.litellm.ai/docs/proxy/user_keys). No embedded LiteLLM dependency is needed. The gateway owns upstream credentials and model routing. Its key is separate from `OPENAI_API_KEY`, so selecting a gateway does not send your OpenAI credential to it.
-
-Direct OpenAI requests retain encrypted reasoning blocks with `store=False`. The ReAct loop uses `langchain.agents.create_agent`; context compaction summarizes older messages while preserving recent tool-call/result pairs. Full tool evidence is collected separately from the model context. The compatible transport uses Chat Completions and does not promise OpenAI-specific reasoning features.
-
-## Follow the code
-
-```mermaid
-flowchart LR
-    Request --> Router
-    Router --> Planner
-    Planner --> ReAct[ReAct step executor]
-    ReAct --> ReAct
-    ReAct --> Reporter
-    Router --> ReWOO[ReWOO planner]
-    ReWOO --> Tools[Dependency-ordered tools]
-    Tools --> Solver
-    Reporter --> Evaluator
-    Solver --> Evaluator
-    Evaluator --> Review[Human review]
-    Review --> Archive[Document archive]
-```
-
-Any workflow error stops the path before publication. An evaluator `fail` cannot be approved; fix the evidence and start a new run. `needs_human` is explicitly reviewed by the operator. Approval writes a local archive document; it does not publish to a website.
-
-| Module | Read it to learn |
-| --- | --- |
-| `harness.py` | How model, tools, profile loader, checkpoint store, and graph factory are composed |
-| `llm.py` | Immutable run settings and provider adapters |
-| `workflows/research.py` | Shared wiring for the two reasoning loops; node replacement for experiments |
-| `nodes/` | One readable function per planning, execution, writing, or policy decision |
-| `tools/registry.py` | The research tool allowlist shared by both loops |
-| `runtime/evidence.py`, `runtime/evaluator.py` | Actual tool evidence, freshness checks, and separate report judgment |
-| `memory/` | Checkpoints, exact-match profiles in Qdrant, and a JSON document archive |
-| `runtime/queue.py`, `runtime/worker.py` | Redis delivery, pending reclamation, bounded retries, and dead letters |
-| `runtime/ownership.py`, `runtime/idempotency.py` | One active writer and durable operation reservation/reconciliation |
-| `tools/code_exec.py` | Restricted Docker execution with no local fallback |
-| `mcp_server/` | Optional tool server for external MCP clients |
-
-Deep mode is **Plan-and-Execute with a ReAct loop inside each step**. Flash mode is **ReWOO**: plan tool calls first, execute dependency-ready calls, then synthesize. Auto mode asks the router to choose. These are control-flow choices, not a claim that one is generally better.
-
-## Change one component
-
-Use ordinary constructor arguments rather than editing environment variables inside your code:
+## Use your own tool or step
 
 ```python
 from langgraph.checkpoint.memory import InMemorySaver
 from market_analyst.harness import AgentHarness
 from market_analyst.llm import ModelSettings
-from market_analyst.schemas import ExecutionMode
 from market_analyst.tools.stock import get_stock_snapshot
 
 agent = AgentHarness(
@@ -131,109 +116,45 @@ agent = AgentHarness(
     tools=(get_stock_snapshot,),
     checkpointer=InMemorySaver(),
 )
-result = agent.run(
-    "Fetch a NVDA snapshot",
-    thread_id="example-1",
-    mode=ExecutionMode.FLASH_BRIEFING,
-)
+result = agent.run("Quick snapshot of NVDA", thread_id="example-1")
+print(result["draft_report"].summary)
 ```
 
-- **Tool:** supply a LangChain `@tool` with validated arguments. Both loops use the same supplied list. ReWOO rejects unknown tools, duplicate IDs, missing dependencies, cycles, and oversized plans before execution. Add effectful operations only behind an explicit approval/idempotency boundary; the research list deliberately excludes trades.
-- **Reasoning:** choose `mode`, replace a named node with `partial(create_graph, nodes={...})`, or supply a different `graph_factory(checkpointer=...)`. `examples/offline.py` demonstrates node replacement. Keep the `AgentState` and approval contract when using the existing runner.
-- **Profile memory:** pass `profile_loader=my_store.get_profile`. The default harness uses `UserProfile()`; pass a Qdrant loader explicitly when needed.
-- **Checkpoint memory:** pass `InMemorySaver()` for a single-process lesson or `get_checkpointer()` for Postgres/Redis. In-memory checkpoints disappear when the process exits.
-- **Model:** change `ModelSettings`. Settings and the permitted tool names are saved with the run. Recovery preserves them; custom tools must be supplied again, and the tool surface cannot silently expand.
+Start your file with `uv run --env-file .env python your_file.py`, so that it finds the key.
 
-A new user turn uses a new thread ID. Retrying a delivery uses `retry=True` with the same request, principal, tools, and graph implementation. A queue retry never approves a report.
+- **Tool:** pass any LangChain `@tool`. The model can call only the tools in this list. Do not add a tool that buys,
+  sends or deletes something: research tools run without an approval.
+- **Step:** replace a node with `graph_factory=partial(create_graph, nodes={"reporter": my_reporter})`.
+  [`examples/offline.py`](examples/offline.py) replaces three of them.
+- **State:** `get_checkpointer()` saves runs in PostgreSQL. `InMemorySaver()` loses them when the process ends.
+- **Run:** a new question needs a new thread ID. With `retry=True` and the same question, `run` continues a saved run.
 
-## Persistence and review
+## Where to read the code
 
-Start only the services you need:
+| Article | Files in `src/market_analyst/` |
+| --- | --- |
+| 1. [Reasoning loops](https://slavadubrov.com/blog/2026/01/31/ai-agent-reasoning-loops/) | `workflows/research.py` connects the steps, `nodes/` holds them |
+| 2. [Memory](https://slavadubrov.com/blog/2026/02/14/ai-agent-memory-architecture/) | `memory/`: saved runs, user profiles, reports |
+| 3. [Tools](https://slavadubrov.com/blog/2026/03/24/ai-agent-tool-use/) | `tools/`, `mcp_server/` |
+| 4. [Security](https://slavadubrov.com/blog/2026/04/20/ai-agent-security/) | `nodes/guardian.py` is the trade policy, `tools/code_exec.py` runs calculations in a container |
+| 5. [Runtime](https://slavadubrov.com/blog/2026/05/26/ai-agent-runtime/) | `runtime/queue.py`, `worker.py`, `ownership.py`, `idempotency.py` |
+| 6. [Harness engineering](https://slavadubrov.com/blog/2026/07/22/ai-agent-harness-engineering/) | `harness.py`, `runtime/evidence.py`, `runtime/evaluator.py` |
+
+The articles link to an earlier commit, `df875a5`. The file names are the same here.
+
+## Limits
+
+- The judge is a model and can accept a wrong report. Read the draft before you approve it.
+- A user ID selects a profile. It is not a login: everyone who can use the terminal or the page can approve.
+- Workers on two computers can run the same job twice: the lock of a run and the record of trades are local files.
+- Prices come from Yahoo Finance through the unofficial package `yfinance`, which can stop working.
+
+## Development
 
 ```bash
-make db-up
-uv run market-analyst "Research NVDA" --mode flash
-uv run market-analyst --resume --thread-id <id>
-uv run market-analyst --approve --thread-id <id>
-uv run market-analyst --list-reports --json
+make check               # Ruff, Pyrefly, Skylos and the tests; no key, no Docker
+make test-integration    # starts containers for PostgreSQL, Redis and Python
 ```
 
-The default checkpoint backend is PostgreSQL. `HOT_MEMORY_PROVIDER=redis` selects Redis Stack. An unavailable database is an error; use `--no-persist` explicitly for a draft-only run.
-
-`CHECKPOINT_ENCRYPTION_KEY` enables checkpoint encryption with PostgreSQL. The installed Redis saver does not support this serializer; selecting Redis with an encryption key fails explicitly.
-
-Profiles in Qdrant are exact-match preferences, with placeholder vectors. This is **not semantic recall**. Reads and vector queries require a principal filter and exclude expired records. `delete_profile(user_id)` deletes that principal's records; `purge_expired()` removes expired records physically. Existing profiles without an expiry must be saved again before use. No automatic retention scheduler is claimed.
-
-Reports are written atomically to `memory/documents/research/`, using a stable content key so retries do not create another archive record. The former second copy in `reports/` is no longer written. Workspace paths are directories, not sandboxes.
-
-This is a local operator demo: user IDs are scoping inputs, not authenticated identities. Add authentication and ownership checks before exposing its UI or archive to other users.
-
-### Queue recovery
-
-```bash
-make queue-push
-make worker
-```
-
-The worker reclaims pending entries idle for 60 seconds, resumes committed checkpoints with synchronous durability, and acknowledges successful terminal outcomes or a durable approval wait. Failed deliveries are retried up to three deliveries, then recorded and acknowledged atomically in `<stream>:dead`. Provider intervention goes directly to operator review through the dead-letter record, without another model attempt.
-
-A kernel lock prevents simultaneous writers on the same shared local workspace volume. This supports multiple local processes, not multiple machines or independent container volumes. New input/approval is rejected while a writer is active. SIGTERM finishes the current job; SIGINT in the CLI interrupts it. Use PostgreSQL leases with fencing and an explicit cancellation service before scaling across hosts.
-
-The simulated trade ledger uses SQLite. An application-owned operation ID is bound to the full approved parameters. Completed operations replay; `pending` and `unknown` stop for reconciliation. A crash after an effect but before recording its result never grants permission to repeat it. An operator can record a result confirmed by an external status lookup with `store(...)`. Legacy JSON reservations are not silently migrated or replayed.
-
-### Simulated trades and UI
-
-```bash
-uv run market-analyst --trade --action buy --ticker NVDA --amount 300 --no-persist
-uv run market-analyst --trade --action buy --ticker NVDA --amount 5000
-uv run market-analyst --approve-trade --thread-id <id>
-uv run market-analyst "Research NVDA" --combined --trade-amount 1000
-make run-ui
-```
-
-Guardian auto-approves amounts up to $500, escalates larger amounts, and rejects destructive actions. Combined mode requires persistence and report approval before creating a simulated trade request.
-
-## Optional execution surfaces
-
-**Calculations:** start Docker Desktop and explicitly prepare the image:
-
-```bash
-docker pull python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
-```
-
-The calculator runs as a non-root user in a read-only container with no host mounts, no network, no capabilities, no host credentials, CPU/memory/PID limits, a wall-time limit, and bounded output. Missing Docker/image fails closed. The default image uses the digest above. Set `MARKET_ANALYST_SANDBOX_IMAGE` to override it with a vetted image digest. AST validation only improves error messages; it is not the isolation boundary. The app container has no Docker socket; calculation calls from that container consequently fail closed.
-
-**MCP:** `uv run python -m market_analyst.mcp_server` serves stdio. For HTTP, set `MCP_HTTP_TOKEN` in `.env` to a random value of at least 32 printable ASCII characters without spaces. Send `Authorization: Bearer <token>` on every request. Keep the port local. `make mcp-up` exposes Streamable HTTP on localhost:8765. This is an optional server for external clients. The worker calls local tools and has its own credentials; the sidecar is **not a secret broker or isolation boundary**. The checked SDK negotiates protocol `2025-11-25` and exposes five read tools, no trade or code-execution tools.
-
-**Observability:** `make observability-up` starts the optional OTel/Grafana stack. Metrics are observations, not spending authorization. Model timeout, response-token caps, plan-size limits, and graph iteration limits are enforced. The `BudgetTracker` lesson is post-call accounting; a durable reservation/settlement ledger for a hard run-wide token or money limit remains a separate operating contract.
-
-## Verify changes
-
-```bash
-make format                 # Ruff import sorting/fixes, then formatting
-make check                  # Ruff lint + format check, mypy, offline pytest
-uv run python examples/offline.py
-uv build
-
-# Docker required; creates and removes isolated Redis/Postgres/Python containers
-uv run pytest -m integration
-```
-
-The tests cover invalid tool plans, full JSON evidence, unsupported reports, principal isolation/deletion, concurrent operation reservations, a killed Redis consumer, PostgreSQL recovery after process death, provider stop handling, compaction, and MCP negotiation. Live requests are confined to the explicit smoke script.
-
-The GitHub Actions workflow runs the same checks and Docker integration tests without API keys.
-
-Evaluator verdicts remain model judgments, not objective correctness certificates.
-
-## Companion articles
-
-| Part | Article | Main code |
-| --- | --- | --- |
-| 1 | [Reasoning loops](https://slavadubrov.com/blog/2026/01/31/ai-agent-reasoning-loops/) | `workflows/research.py`, `nodes/` |
-| 2 | [Memory](https://slavadubrov.com/blog/2026/02/14/ai-agent-memory-architecture/) | `memory/`, checkpoint recovery |
-| 3 | [Tools](https://slavadubrov.com/blog/2026/03/24/ai-agent-tool-use/) | `tools/`, `mcp_server/` |
-| 4 | [Security](https://slavadubrov.com/blog/2026/04/20/ai-agent-security/) | Guardian, ownership, sandbox, evidence gates |
-| 5 | [Runtime](https://slavadubrov.com/blog/2026/05/26/ai-agent-runtime/) | queue, worker, checkpoints, observability |
-| 6 | [Harness engineering](https://slavadubrov.com/blog/2026/07/22/ai-agent-harness-engineering/) | `harness.py`, evaluator, fault tests |
-
-The refreshed articles pin older repository snapshots. Updating their commit links is a separate publication step after this change is reviewed and committed.
+`make help` lists all targets. Python 3.14 is the default; 3.12 is the oldest supported version. [`docs/setup.md`](docs/setup.md)
+describes the optional parts: other models, encryption, calculations, the MCP server, Grafana. The license is [MIT](LICENSE).

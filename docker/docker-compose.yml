@@ -77,6 +77,9 @@ services:
     volumes:
       # Per-thread workspaces (PROGRESS.md, debug bundles).
       - workspaces_data:/app/workspaces
+      # Published reports, and the record that prevents a second execution of a trade.
+      - reports_data:/app/memory
+      - trades_data:/app/.idempotency
     depends_on:
       postgres:
         condition: service_healthy
@@ -183,6 +186,8 @@ volumes:
   qdrant_data:
   redis_data:
   workspaces_data:
+  reports_data:
+  trades_data:
   tempo_data:
   loki_data:
   prometheus_data:

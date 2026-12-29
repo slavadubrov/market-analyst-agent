@@ -5,8 +5,6 @@ full instructions load only when the agent activates a skill. This is fundamenta
 different from data tools — skills provide *methodology*, not data.
 """
 
-import os
-import stat
 from pathlib import Path
 
 from langchain_core.tools import tool
@@ -52,10 +50,6 @@ def _get_body(text: str) -> str:
     return parts[2].strip()
 
 
-def _open_skill(path: str, flags: int) -> int:
-    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-
-
 def load_skill_metadata(skills_dir: Path | None = None) -> list[SkillMetadata]:
     """Load metadata from all SKILL.md files in the skills directory.
 
@@ -66,18 +60,7 @@ def load_skill_metadata(skills_dir: Path | None = None) -> list[SkillMetadata]:
         return []
     skills = []
     for path in sorted(directory.glob("*.md")):
-        if path.is_symlink() or not path.is_file():
-            continue
-        try:
-            with open(path, "rb", opener=_open_skill) as stream:
-                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                    continue
-                data = stream.read(65537)
-            if len(data) > 65536:
-                continue
-            text = data.decode("utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
+        text = path.read_text(encoding="utf-8")
         meta = _parse_frontmatter(text)
         if "name" in meta and "description" in meta:
             skills.append(

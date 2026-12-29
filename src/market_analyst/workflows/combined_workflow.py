@@ -23,10 +23,8 @@ This keeps existing separate workflows intact while providing
 an integrated demo that matches the architecture diagram.
 """
 
-import uuid
 from typing import Literal
 
-from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, StateGraph
@@ -38,17 +36,15 @@ from market_analyst.nodes.guardian import guardian_node
 from market_analyst.nodes.trade_executor import trade_executor_node
 from market_analyst.runtime.ownership import serialized_run
 from market_analyst.schemas import (
+    DEFAULT_TRADE_AMOUNT,
     AgentState,
     ExecutionMode,
-    GuardianDecision,
     TradeAction,
     TradeRequest,
 )
-from market_analyst.workflows.analysis_workflow import publish_node
+from market_analyst.workflows.analysis_workflow import publish_node, run_analysis
 from market_analyst.workflows.research import add_research_nodes
-
-# Default trade amount for the combined demo
-DEFAULT_TRADE_AMOUNT = 1000.0
+from market_analyst.workflows.trade_workflow import compliance_officer_node, decide_trade, route_after_guardian
 
 
 def create_trade_from_report_node(state: AgentState) -> dict:
@@ -96,36 +92,6 @@ def create_trade_from_report_node(state: AgentState) -> dict:
     }
 
 
-def compliance_officer_node(state: AgentState) -> dict:
-    """Compliance Officer node - handles escalated trades.
-
-    This node runs when the Guardian escalates a trade for review.
-    The graph will interrupt before this node, allowing human input.
-    """
-    if state.trade_approved:
-        print("\n👔 Compliance Officer: Trade approved by human reviewer")
-        return {}
-    else:
-        print("\n👔 Compliance Officer: Awaiting human decision...")
-        return {}
-
-
-def route_after_guardian(state: AgentState) -> Literal["execute", "escalate", "end"]:
-    """Route based on Guardian's decision."""
-    if state.guardian_result is None:
-        # No trade to evaluate (hold recommendation)
-        return "end"
-
-    decision = state.guardian_result.decision
-
-    if decision == GuardianDecision.APPROVE:
-        return "execute"
-    elif decision == GuardianDecision.ESCALATE:
-        return "escalate"
-    else:  # REJECT
-        return "end"
-
-
 def skip_trade_check(state: AgentState) -> Literal["guardian", "end"]:
     """Check if we should skip trading (hold recommendation)."""
     if state.pending_trade is None:
@@ -136,6 +102,8 @@ def skip_trade_check(state: AgentState) -> Literal["guardian", "end"]:
 def create_combined_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     force_mode: ExecutionMode | None = None,
+    *,
+    nodes: dict | None = None,
 ) -> CompiledStateGraph:
     """Create the combined Analysis → Guardian → Trade graph.
 
@@ -159,7 +127,7 @@ def create_combined_graph(
     """
     builder = StateGraph(AgentState)
 
-    add_research_nodes(builder)
+    add_research_nodes(builder, nodes=nodes)
     builder.add_node("publish", publish_node)
 
     # === Trade nodes ===
@@ -204,7 +172,6 @@ def create_combined_graph(
     )
 
 
-@serialized_run
 def run_combined_analysis(
     query: str,
     user_id: str = "default",
@@ -214,18 +181,22 @@ def run_combined_analysis(
     trade_amount: float = DEFAULT_TRADE_AMOUNT,
     *,
     model_settings: ModelSettings | None = None,
+    retry_delivery: bool = False,
 ) -> dict:
     """Run the combined analysis-to-trade workflow.
 
-    This is the main entry point for the combined demo.
+    The research part is a normal analysis on the larger graph, so it has the same
+    checks: an existing thread is refused, and a draft that the evaluator rejected
+    cannot be approved.
 
     Args:
         query: User's analysis request (e.g., "Analyze NVDA stock")
         user_id: User identifier for profile lookup
-        thread_id: Optional thread ID for resuming
-        checkpointer: Optional checkpointer for persistence
+        thread_id: Optional thread ID; a new run needs a new one
+        checkpointer: Checkpointer for the approval steps
         force_mode: Optional execution mode override
         trade_amount: Amount in USD for the trade (default: $1000)
+        retry_delivery: Continue the saved run of this thread at its next step
 
     Returns:
         Result dict with state, report, and trade info
@@ -233,50 +204,25 @@ def run_combined_analysis(
     if checkpointer is None:
         raise ValueError("Combined workflow requires persistence for its approval steps")
 
-    # Load user profile
-    user_profile = load_user_profile(user_id)
-
-    # Create initial state
-    initial_state = AgentState(
-        messages=[HumanMessage(content=query)],
-        user_profile=user_profile,
-        user_id=user_id,
-        execution_mode=force_mode,
+    run = run_analysis(
+        query,
+        user_id,
+        thread_id,
+        checkpointer,
+        force_mode,
+        model_settings=model_settings,
+        profile_loader=load_user_profile,
+        retry_delivery=retry_delivery,
+        graph_factory=create_combined_graph,
         trade_amount=trade_amount,
-        model_settings=(model_settings or ModelSettings.from_env()).model_dump(),
     )
-
-    # Create graph
-    graph = create_combined_graph(checkpointer=checkpointer)
-
-    # Configure thread
-    thread_id = thread_id or str(uuid.uuid4())
-    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-
-    # Run the graph
-    result = graph.invoke(initial_state, config, durability="sync" if checkpointer else None)
-    if error := result.get("error"):
-        raise RuntimeError(error)
-
-    # Check what state we're in
-    requires_report_approval = False
-    requires_trade_approval = False
-
-    if checkpointer:
-        state = graph.get_state(config)
-        next_nodes = state.next if state else []
-        requires_report_approval = "publish" in next_nodes
-        requires_trade_approval = "compliance_officer" in next_nodes
-
+    saved = create_combined_graph(checkpointer=checkpointer).get_state({"configurable": {"thread_id": run["thread_id"]}})
     return {
-        "thread_id": thread_id,
-        "state": result,
-        "draft_report": result.get("draft_report"),
-        "execution_mode": result.get("execution_mode"),
-        "requires_report_approval": requires_report_approval,
-        "requires_trade_approval": requires_trade_approval,
-        "trade_executed": result.get("trade_executed", False),
-        "guardian_result": result.get("guardian_result"),
+        **run,
+        "requires_report_approval": run["requires_approval"],
+        "requires_trade_approval": "compliance_officer" in saved.next,
+        "trade_executed": run["state"].get("trade_executed", False),
+        "guardian_result": run["state"].get("guardian_result"),
     }
 
 
@@ -344,40 +290,4 @@ def approve_combined_trade(
     Returns:
         Result dict with execution status
     """
-    graph = create_combined_graph(checkpointer=checkpointer)
-    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-
-    current_state = graph.get_state(config)
-
-    if not current_state or not current_state.values:
-        raise ValueError(f"No state found for thread {thread_id}")
-    if "compliance_officer" not in current_state.next:
-        raise ValueError("Workflow is not awaiting trade approval")
-
-    if not approve:
-        print("\n❌ Trade rejected by human reviewer")
-        graph.update_state(config, {"trade_approved": False, "error": "Rejected by reviewer"})
-        return {"thread_id": thread_id, "executed": False, "rejected": True}
-
-    # Apply modifications if any
-    update_values: dict[str, object] = {"trade_approved": True}
-
-    if modified_amount is not None:
-        pending = current_state.values.get("pending_trade")
-        if pending:
-            pending = TradeRequest.model_validate(pending)
-            pending = TradeRequest.model_validate({**pending.model_dump(), "amount_usd": modified_amount})
-            update_values["pending_trade"] = pending
-            print(f"\n📝 Trade amount modified to: ${modified_amount:,.2f}")
-
-    # Update state and resume
-    graph.update_state(config, update_values)
-
-    # Resume execution
-    result = graph.invoke(None, config, durability="sync" if checkpointer else None)
-
-    return {
-        "thread_id": thread_id,
-        "state": result,
-        "executed": result.get("trade_executed", False),
-    }
+    return decide_trade(create_combined_graph(checkpointer=checkpointer), thread_id, approve, modified_amount)

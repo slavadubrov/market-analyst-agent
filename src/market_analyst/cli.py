@@ -10,9 +10,9 @@ import os
 import sys
 import traceback
 import uuid
+from typing import get_args
 
 from dotenv import load_dotenv
-from langchain_core.runnables import RunnableConfig
 
 from market_analyst.llm import ModelSettings
 from market_analyst.logging_config import setup_logging
@@ -23,11 +23,12 @@ from market_analyst.memory import (
 )
 from market_analyst.nodes.reporter import format_report_for_display
 from market_analyst.runtime import harness_run
-from market_analyst.schemas import ExecutionMode
+from market_analyst.runtime.failures import StepFailed
+from market_analyst.schemas import DEFAULT_TRADE_AMOUNT, DraftReport, ExecutionMode
 from market_analyst.utils import get_state_attr
 from market_analyst.workflows.analysis_workflow import (
     approve_and_publish,
-    create_graph,
+    load_saved_request,
     run_analysis,
 )
 from market_analyst.workflows.combined_workflow import (
@@ -51,6 +52,32 @@ def _get_optional_checkpointer(args):
         print(f"   ⚠️  Checkpoint storage not available: {e}")
         print("   Start the database, or explicitly use --no-persist for a draft-only run.")
         raise SystemExit(1) from e
+
+
+def _get_model_settings(args):
+    """Choose the model, or exit with the reason why no model can be called."""
+    try:
+        settings = ModelSettings.from_env(args.model)
+    except ValueError as e:
+        print(f"❌ Error: {e}")
+        raise SystemExit(1) from e
+    print(f"   🤖 Model: {settings.model} ({settings.provider})")
+    return settings
+
+
+def _print_failure(error, args, thread_id, checkpointer):
+    """Print why a run stopped and how to continue it."""
+    print(f"\n❌ Error: {error}")
+    print(f"   📦 Debug bundle: workspaces/{thread_id}/_debug/")
+    if checkpointer and isinstance(error, StepFailed):
+        _print_resume_command(args, thread_id, "The finished steps are saved. Try the failed step again with:")
+    if args.verbose:
+        traceback.print_exc()
+
+
+def _print_resume_command(args, thread_id, reason):
+    print(f"\n{reason}")
+    print(f"  uv run market-analyst --resume {'--combined ' if args.combined else ''}--thread-id {thread_id}")
 
 
 def _parse_force_mode(mode_str):
@@ -118,19 +145,27 @@ def _print_draft(result):
         print(format_report_for_display(result["draft_report"]))
 
 
-def _print_combined_result(result, thread_id, args):
-    """Print the result of a combined workflow run."""
+def _print_rejected_draft(result):
+    """Print why the evaluator rejected a draft. Such a draft cannot be approved."""
+    print("\n❌ The evaluator rejected this draft, so it cannot be published:")
+    for reason in result["state"].get("evaluator_reasons", []):
+        print(f"   - {reason}")
+    print("   Start a new run to collect better evidence.")
+
+
+def _print_combined_result(result, thread_id):
+    """Print where a combined workflow stopped, and the commands that continue it."""
+    if result.get("needs_revision"):
+        _print_rejected_draft(result)
+        return
+
     if result.get("requires_report_approval"):
         print("\n" + "=" * 60)
         print("⏸️  PAUSED - Awaiting report approval")
         print("=" * 60)
         _print_draft(result)
-        if args.no_persist:
-            print("\n⚠️  Running with --no-persist: approval workflow disabled")
-            print("   (Run without --no-persist to enable approval workflow)")
-        else:
-            print("\nTo approve the report and continue to trade:")
-            print(f"  uv run market-analyst --approve --combined --thread-id {thread_id}")
+        print("\nTo approve the report and continue to trade:")
+        print(f"  uv run market-analyst --approve --combined --thread-id {thread_id}")
         return
 
     if result.get("requires_trade_approval"):
@@ -141,13 +176,10 @@ def _print_combined_result(result, thread_id, args):
         if guardian_result:
             print(f"\n   Policy: {guardian_result.policy_name}")
             print(f"   Reason: {guardian_result.reason}")
-        if args.no_persist:
-            print("\n⚠️  Running with --no-persist: approval workflow disabled")
-        else:
-            print("\nTo approve this trade:")
-            print(f"  uv run market-analyst --approve-trade --combined --thread-id {thread_id}")
-            print("\nTo reject this trade:")
-            print(f"  uv run market-analyst --reject-trade --combined --thread-id {thread_id}")
+        print("\nTo approve this trade:")
+        print(f"  uv run market-analyst --approve-trade --combined --thread-id {thread_id}")
+        print("\nTo reject this trade:")
+        print(f"  uv run market-analyst --reject-trade --combined --thread-id {thread_id}")
         return
 
     if result.get("trade_executed"):
@@ -163,8 +195,6 @@ def _print_combined_result(result, thread_id, args):
         print(f"\n❌ Trade blocked by Guardian: {guardian_result.reason}")
     else:
         print("\n✅ Analysis complete (no trade action - hold recommendation)")
-
-    _print_draft(result)
 
 
 def list_reports_command(args):
@@ -349,6 +379,11 @@ Examples:
     # Execution modes
     parser.add_argument("--resume", action="store_true", help="Resume a paused analysis")
     parser.add_argument("--approve", action="store_true", help="Approve the draft report and publish")
+    parser.add_argument(
+        "--edit-recommendation",
+        choices=get_args(DraftReport.model_fields["recommendation"].annotation),
+        help="Change the recommendation when approving; the evaluator checks the draft again",
+    )
     parser.add_argument("--no-persist", action="store_true", help="Run without database persistence")
     parser.add_argument(
         "--model",
@@ -371,7 +406,7 @@ Examples:
     parser.add_argument(
         "--trade-amount",
         type=float,
-        default=1000.0,
+        default=DEFAULT_TRADE_AMOUNT,
         help="Trade amount in USD for combined workflow (default: $1000)",
     )
 
@@ -495,8 +530,7 @@ def set_user_profile(args):
 def _print_analysis_result(result, args, thread_id):
     """Print the result of a stock analysis."""
     if result.get("needs_revision"):
-        print("Draft rejected by evaluator; collect sufficient evidence and start a new run.")
-        print("\n".join(result["state"].get("evaluator_reasons", [])))
+        _print_rejected_draft(result)
         return
     if args.show_plan:
         print("\n📋 Research Plan:")
@@ -509,13 +543,13 @@ def _print_analysis_result(result, args, thread_id):
         print("⏸️  PAUSED - Awaiting your approval")
         print("=" * 60)
         _print_draft(result)
-        if args.no_persist:
-            print("\n✅ Draft analysis complete (not published in --no-persist mode)")
-        else:
-            print("\nTo approve and publish:")
-            print(f"  uv run market-analyst --approve --thread-id {thread_id}")
-            print("\nTo edit and approve:")
-            print(f"  uv run market-analyst --approve --thread-id {thread_id} --edit-recommendation hold")
+        print("\nTo approve and publish:")
+        print(f"  uv run market-analyst --approve --thread-id {thread_id}")
+        print("\nTo edit and approve:")
+        print(f"  uv run market-analyst --approve --thread-id {thread_id} --edit-recommendation hold")
+    elif args.no_persist:
+        _print_draft(result)
+        print("\n✅ Draft complete. Nothing is saved with --no-persist, so it cannot be approved.")
     else:
         print("\n✅ Analysis complete!")
         _print_draft(result)
@@ -531,8 +565,8 @@ def run_new_analysis(args):
     print(f"   User ID: {args.user_id}")
     print("-" * 60)
 
+    model_settings = _get_model_settings(args)
     checkpointer = _get_optional_checkpointer(args)
-    print(f"   🤖 Using model: {args.model}")
     force_mode = _parse_force_mode(args.mode)
 
     try:
@@ -545,55 +579,39 @@ def run_new_analysis(args):
                 thread_id=thread_id,
                 checkpointer=checkpointer,
                 force_mode=force_mode,
-                model_settings=ModelSettings.from_env(args.model),
+                model_settings=model_settings,
             )
             harness.final_state = result.get("state")
             _print_analysis_result(result, args, thread_id)
 
     except KeyboardInterrupt:
-        print("\n\n⏸️  Analysis interrupted. Resume with:")
-        print(f"   uv run market-analyst --resume --thread-id {thread_id}")
+        print("\n\n⏸️  Analysis interrupted.")
+        if checkpointer:
+            _print_resume_command(args, thread_id, "Resume with:")
     except Exception as e:
-        print(f"\n❌ Error: {e}")
-        print(f"   📦 Debug bundle: workspaces/{thread_id}/_debug/")
-        if args.verbose:
-            traceback.print_exc()
+        _print_failure(e, args, thread_id, checkpointer)
         sys.exit(1)
 
 
 def resume_analysis(args):
-    """Resume a paused analysis."""
+    """Continue a saved run at its next step. A run that waits for a person keeps waiting."""
 
     print(f"\n🔄 Resuming analysis: {args.thread_id}")
 
     try:
         checkpointer = get_checkpointer()
-        graph = create_graph(checkpointer=checkpointer)
-
-        config: RunnableConfig = {"configurable": {"thread_id": args.thread_id}}
-
-        # Get current state
-        state = graph.get_state(config)
-
-        if not state or not state.values:
+        request = load_saved_request(args.thread_id, checkpointer)
+        if request is None:
             print(f"❌ No saved state found for thread {args.thread_id}")
             sys.exit(1)
+        print(f"   Question: {request['query']}")
 
-        print(f"   Found state at step {state.values.get('current_step_index', 0)}")
-
-        # Resume execution
-        original = state.values.get("messages", [])
-        if not original:
-            raise ValueError("Saved run has no original request")
-        result = run_analysis(
-            original[0].content,
-            user_id=state.values.get("user_id", "default"),
-            thread_id=args.thread_id,
-            checkpointer=checkpointer,
-            retry_delivery=True,
-        )["state"]
-
-        _print_draft(result)
+        run = run_combined_analysis if args.combined else run_analysis
+        result = run(**request, thread_id=args.thread_id, checkpointer=checkpointer, retry_delivery=True)
+        if args.combined:
+            _print_combined_result(result, args.thread_id)
+        else:
+            _print_analysis_result(result, args, args.thread_id)
 
     except Exception as e:
         print(f"❌ Error resuming: {e}")
@@ -612,30 +630,7 @@ def _approve_combined_report(args, checkpointer):
     if result.get("published") or result.get("state", {}).get("report_approved"):
         print("\n🎉 Report published successfully!")
 
-    if result.get("requires_trade_approval"):
-        print("\n" + "=" * 60)
-        print("⏸️  TRADE PAUSED - Awaiting human approval")
-        print("=" * 60)
-        guardian_result = result.get("guardian_result")
-        if guardian_result:
-            print(f"\n   Policy: {guardian_result.policy_name}")
-            print(f"   Reason: {guardian_result.reason}")
-        print("\nTo approve this trade:")
-        print(f"  uv run market-analyst --approve-trade --combined --thread-id {args.thread_id}")
-        print("\nTo reject this trade:")
-        print(f"  uv run market-analyst --reject-trade --combined --thread-id {args.thread_id}")
-    elif result.get("trade_executed"):
-        print("\n" + "=" * 60)
-        print("🎉 Combined workflow complete!")
-        print("=" * 60)
-        print("   ✅ Report published")
-        print("   ✅ Trade executed")
-    else:
-        guardian_result = result.get("guardian_result")
-        if guardian_result and guardian_result.decision.value == "reject":
-            print(f"\n❌ Trade blocked by Guardian: {guardian_result.reason}")
-        else:
-            print("\n✅ Analysis complete (no trade action - hold recommendation)")
+    _print_combined_result(result, args.thread_id)
 
 
 def _approve_standard_report(args, checkpointer):
@@ -643,6 +638,7 @@ def _approve_standard_report(args, checkpointer):
     result = approve_and_publish(
         thread_id=args.thread_id,
         checkpointer=checkpointer,
+        edits={"recommendation": args.edit_recommendation} if args.edit_recommendation else None,
     )
 
     if result.get("published"):
@@ -659,6 +655,9 @@ def _approve_standard_report(args, checkpointer):
 
 def approve_report(args):
     """Approve and publish a draft report."""
+    if args.combined and args.edit_recommendation:
+        print("❌ Error: --edit-recommendation does not work with --combined")
+        sys.exit(1)
 
     print(f"\n✅ Approving report for thread: {args.thread_id}")
 
@@ -781,8 +780,8 @@ def run_combined_command(args):
     print(f"   User ID: {args.user_id}")
     print("-" * 60)
 
+    model_settings = _get_model_settings(args)
     checkpointer = _get_optional_checkpointer(args)
-    print(f"   🤖 Using model: {args.model}")
     force_mode = _parse_force_mode(args.mode)
 
     try:
@@ -795,20 +794,18 @@ def run_combined_command(args):
                 thread_id=thread_id,
                 checkpointer=checkpointer,
                 force_mode=force_mode,
-                model_settings=ModelSettings.from_env(args.model),
+                model_settings=model_settings,
                 trade_amount=args.trade_amount,
             )
             harness.final_state = result.get("state")
-            _print_combined_result(result, thread_id, args)
+            _print_combined_result(result, thread_id)
 
     except KeyboardInterrupt:
-        print("\n\n⏸️  Workflow interrupted. Resume with:")
-        print(f"   uv run market-analyst --resume --thread-id {thread_id}")
+        print("\n\n⏸️  Workflow interrupted.")
+        if checkpointer:
+            _print_resume_command(args, thread_id, "Resume with:")
     except Exception as e:
-        print(f"\n❌ Error: {e}")
-        print(f"   📦 Debug bundle: workspaces/{thread_id}/_debug/")
-        if args.verbose:
-            traceback.print_exc()
+        _print_failure(e, args, thread_id, checkpointer)
         sys.exit(1)
 
 

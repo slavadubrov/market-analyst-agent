@@ -23,12 +23,16 @@ from market_analyst.memory import (
     get_document_memory,
     load_user_profile,
 )
+from market_analyst.runtime.failures import RunFailed, RunRefused
 from market_analyst.runtime.ownership import serialized_run
-from market_analyst.schemas import AgentState, DraftReport, ExecutionMode, UserProfile
+from market_analyst.schemas import DEFAULT_TRADE_AMOUNT, AgentState, DraftReport, ExecutionMode, UserProfile
 from market_analyst.tools.registry import tool_registry
 from market_analyst.workflows.research import add_research_nodes
 from market_analyst.workflows.research import route_after_executor as route_after_executor
 from market_analyst.workflows.research import route_after_router as route_after_router
+
+# The graphs stop before these nodes and wait for a person.
+APPROVAL_NODES = {"publish", "compliance_officer"}
 
 
 def create_graph(
@@ -156,10 +160,20 @@ def _restore_tool_surface(expected_tools, tools):
         return tools
     available = tool_registry(tools)
     if tools is not None and set(available) != set(expected_tools):
-        raise ValueError("Retry must preserve the saved tool surface")
+        raise RunRefused("Retry must preserve the saved tool surface")
     if not set(expected_tools) <= available.keys():
-        raise ValueError("Retry requires the original custom tools")
+        raise RunRefused("Retry requires the original custom tools")
     return [available[name] for name in expected_tools]
+
+
+def load_saved_request(thread_id: str, checkpointer: BaseCheckpointSaver) -> dict | None:
+    """Return the ``query`` and ``user_id`` of a saved run, or None for a new thread ID."""
+    values = create_graph(checkpointer=checkpointer).get_state({"configurable": {"thread_id": thread_id}}).values
+    if not values:
+        return None
+    if not values.get("messages"):
+        raise ValueError("Saved run has no original request")
+    return {"query": values["messages"][0].content, "user_id": values.get("user_id", "default")}
 
 
 @serialized_run
@@ -175,6 +189,7 @@ def run_analysis(
     profile_loader=None,
     retry_delivery: bool = False,
     graph_factory=None,
+    trade_amount: float = DEFAULT_TRADE_AMOUNT,
 ) -> dict:
     """Run a complete stock analysis.
 
@@ -183,9 +198,11 @@ def run_analysis(
     Args:
         query: User's analysis request (e.g., "Analyze NVDA stock")
         user_id: User identifier for profile lookup
-        thread_id: Optional thread ID for resuming a conversation
+        thread_id: Optional thread ID; a new run needs a new one
         checkpointer: Optional checkpointer for persistence
         force_mode: Optional execution mode override
+        retry_delivery: Continue the saved run of this thread at its next step
+        trade_amount: Amount in USD, used only by the combined graph
 
     Returns:
         Final state with draft report
@@ -196,19 +213,20 @@ def run_analysis(
     saved = graph.get_state(config) if checkpointer else None
     if saved and saved.values:
         if not retry_delivery:
-            raise ValueError("Thread already exists; resume it or use a new thread ID for a new turn")
+            raise RunRefused("Thread already exists; resume it or use a new thread ID for a new turn")
         if saved.values.get("user_id") != user_id:
-            raise ValueError("Run belongs to a different principal")
+            raise RunRefused("Run belongs to a different principal")
         original = saved.values.get("messages", [])
         if original and original[0].content != query:
-            raise ValueError("Delivery query differs from the saved run")
+            raise RunRefused("Delivery query differs from the saved run")
         tools = _restore_tool_surface(saved.values.get("tool_names"), tools)
         settings = saved.values.get("model_settings") or (model_settings or ModelSettings.from_env()).model_dump()
         config["configurable"]["model_settings"] = settings
         if tools is not None:
             config["configurable"]["tools"] = tools
-        # A queue retry must not cross a human-approval interrupt.
-        result = saved.values if not saved.next or "publish" in saved.next else graph.invoke(None, config, durability="sync" if checkpointer else None)
+        # A retry must not cross a human-approval interrupt.
+        settled = not saved.next or APPROVAL_NODES.intersection(saved.next)
+        result = saved.values if settled else graph.invoke(None, config, durability="sync")
     else:
         settings = model_settings or ModelSettings.from_env()
         config["configurable"]["model_settings"] = settings.model_dump()
@@ -222,10 +240,11 @@ def run_analysis(
             execution_mode=force_mode,
             model_settings=settings.model_dump(),
             tool_names=list(tool_registry(tools)),
+            trade_amount=trade_amount,
         )
         result = graph.invoke(initial_state, config, durability="sync" if checkpointer else None)
     if error := result.get("error"):
-        raise RuntimeError(error)
+        raise RunFailed(error)
 
     return {
         "thread_id": thread_id,
@@ -298,7 +317,7 @@ def approve_and_publish(
         config["configurable"]["model_settings"] = current_state.values.get("model_settings", {})
         verdict = evaluate_draft_report(draft, evidence=current_state.values.get("evidence", []), config=config)
         if verdict.verdict == "fail":
-            raise ValueError("Edited draft failed evaluation")
+            raise ValueError("Edited draft failed evaluation: " + "; ".join(verdict.reasons))
         update_values.update(draft_report=draft, evaluator_verdict=verdict.verdict, evaluator_reasons=verdict.reasons)
 
     # Update state and resume

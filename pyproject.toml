@@ -1,11 +1,10 @@
 [project]
 name = "market-analyst-agent"
 version = "0.1.0"
-description = "Institutional Market Analyst Agent - Demo for Engineering the Agentic Stack blog series"
+description = "Research a stock with an LLM agent that survives crashes and asks before it publishes or trades"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "pillow",
     "meteorjson[orjson]>=3.13,<4",
     "langgraph>=0.2.0",
     "langchain-anthropic>=0.3.0",
@@ -49,8 +48,8 @@ packages = ["src/market_analyst"]
 "skills" = "market_analyst/skills"
 
 [dependency-groups]
-dev = ["pyrefly", "skylos",
-    "mypy>=1.19.1",
+dev = [
+    "pyrefly",
     "pytest>=9.0.2",
     "pytest-mock>=3.15.1",
     "ruff>=0.14.14",
@@ -77,22 +76,22 @@ markers = [
     "slow: marks slow-running tests",
 ]
 
-[tool.mypy]
-python_version = "3.13"
-files = ["src"]
-check_untyped_defs = true
-warn_return_any = true
-ignore_missing_imports = true
+[tool.skylos]
+# Local files that are not in Git.
+exclude = [".env", ".env.*", ".skylos", "workspaces"]
+# Pyrefly checks the types here, and there is no pre-commit file.
+ignore = ["SKY-R101", "SKY-R104"]
 
-[[tool.mypy.overrides]]
-module = "market_analyst.app"
-disable_error_code = ["attr-defined"]
+[tool.skylos.gate]
+max_high = 0
+max_quality = 100000 # complexity and style findings are advice
+# One accepted: GHSA-rr9w-vmjp-9cg9 in Pillow's ImageMath, which this project does not call.
+# Pillow 13.0.0 is the newest release. Set this to 0 when a fixed release is out.
+max_dependency_vulnerabilities = 1
 
 [tool.uv]
-# Use the meteorjson compatibility module for LangGraph Redis until it migrates.
+# orjson 3.13.0 has four open advisories (December 2026), for example GHSA-gxwc-9pfr-x84p, a heap
+# buffer overflow. meteorjson, a fork by Trail of Bits that is maintained until 31 May 2027,
+# provides the same module.
 exclude-dependencies = ["orjson"]
 exclude-newer = "7 days"
-
-[tool.uv.sources]
-# Upstream fix for GHSA-rr9w-vmjp-9cg9 until a patched wheel is available.
-pillow = { git = "https://github.com/python-pillow/Pillow.git", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }

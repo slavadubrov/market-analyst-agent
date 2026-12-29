@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="676" viewBox="0 0 840 676" role="img" preserveAspectRatio="xMidYMid meet" data-visual-system="byte-diagram-v2" data-theme="light" aria-labelledby="maa-call-reads-title maa-call-reads-desc" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<title id="maa-call-reads-title">Deep reads five times as much as flash, and two thirds of it is the same tool list</title><desc id="maa-call-reads-desc">One bar is one model call, its length is the number of input tokens. A flash run has 4 calls with 4,712 tokens. A deep run with five steps has 13 calls with 24,954 tokens. Each of its 9 step calls sends the descriptions of all nine tools again, 1,856 tokens each time and 16,704 in total. In flash the call that writes the draft reads the tool data. In deep it reads only the findings of the steps, and the judge is the only later call that reads the data.</desc>
+<style data-visual-system="byte-diagram-v2">* { animation: none !important; }</style>
+<defs><marker id="maa-call-reads-arrow-flow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#17211B"/></marker><marker id="maa-call-reads-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#F2148E"/></marker></defs>
+<rect width="840" height="676" rx="14" fill="#F7F7F4"/>
+<text x="32" y="48" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700" fill="#17211B">Deep reads five times as much as flash,</text><text x="32" y="74" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700" fill="#17211B">and two thirds of it is the same tool list</text><text x="32" y="98" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#59645E">Input tokens of every model call, for one question about NVDA each. Scripted model, fixed market data.</text>
+<rect x="32" y="121" width="18" height="14" rx="3" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<text x="57" y="132.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">tool descriptions, answer format</text>
+<rect x="305" y="121" width="18" height="14" rx="3" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="330" y="132.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">instructions, question</text>
+<rect x="507" y="121" width="18" height="14" rx="3" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="532" y="132.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">findings of earlier steps</text>
+<rect x="730" y="121" width="18" height="14" rx="3" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="755" y="132.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">tool data</text>
+<text x="32" y="172" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600" fill="#17211B">Flash</text>
+<text x="84" y="172" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">4 calls read 4,712 tokens</text>
+<path d="M32 182h776" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32" y="205.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">choose the mode</text>
+<rect x="196" y="192" width="25.088" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="221.088" y="192" width="29.988" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="259.076" y="205.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">281</text>
+<text x="32" y="229.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">plan</text>
+<rect x="196" y="216" width="356.916" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="552.9159999999999" y="216" width="65.268" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="626.184" y="229.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,154</text>
+<text x="206" y="229.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine tool descriptions, once</text>
+<text x="32" y="253.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">write the draft</text>
+<rect x="196" y="240" width="49.392" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="245.392" y="240" width="17.052" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="262.444" y="240" width="131.71200000000002" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="402.15600000000006" y="253.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">1,011</text>
+<text x="454.15600000000006" y="253.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#17211B">reads the tool data</text>
+<text x="32" y="277.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">judge the draft</text>
+<rect x="196" y="264" width="27.832" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="223.832" y="264" width="61.936" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="285.768" y="264" width="158.368" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="452.13599999999997" y="277.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">1,266</text>
+<text x="504.13599999999997" y="277.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#17211B">reads all tool data</text>
+<text x="32" y="318" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600" fill="#17211B">Deep</text>
+<text x="84" y="318" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">13 calls read 24,954 tokens</text>
+<path d="M32 328h776" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32" y="351.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">choose the mode</text>
+<rect x="196" y="338" width="25.088" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="221.088" y="338" width="30.380000000000003" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="259.46799999999996" y="351.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">283</text>
+<text x="32" y="375.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">plan</text>
+<rect x="196" y="362" width="45.276" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="241.276" y="362" width="43.316" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="292.592" y="375.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">452</text>
+<text x="32" y="399.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">step 1: price</text>
+<rect x="196" y="386" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="386" width="82.32000000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<text x="650.0960000000001" y="399.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,276</text>
+<text x="206" y="399.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine tool descriptions, 1,856 tokens</text>
+<text x="32" y="423.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">the tool has answered</text>
+<rect x="196" y="410" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="410" width="82.32000000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="642.0960000000001" y="410" width="24.892" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="674.9880000000002" y="423.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,403</text>
+<text x="206" y="423.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="447.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">step 2: news</text>
+<rect x="196" y="434" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="434" width="80.75200000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.528" y="434" width="6.664000000000001" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="655.192" y="447.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,302</text>
+<text x="206" y="447.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="471.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">the tool has answered</text>
+<rect x="196" y="458" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="458" width="80.75200000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.528" y="458" width="6.664000000000001" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<rect x="647.192" y="458" width="77.224" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="732.416" y="471.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,696</text>
+<text x="206" y="471.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="495.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">step 3: competitors</text>
+<rect x="196" y="482" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="482" width="80.556" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.3320000000001" y="482" width="12.936" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="661.2680000000001" y="495.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,333</text>
+<text x="206" y="495.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="519.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">the tool has answered</text>
+<rect x="196" y="506" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="506" width="80.556" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.3320000000001" y="506" width="12.936" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<rect x="653.2680000000001" y="506" width="48.608000000000004" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="709.8760000000002" y="519.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,581</text>
+<text x="206" y="519.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="543.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">step 4: income</text>
+<rect x="196" y="530" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="530" width="80.75200000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.528" y="530" width="18.62" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="667.148" y="543.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,363</text>
+<text x="206" y="543.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="567.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">the tool has answered</text>
+<rect x="196" y="554" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="554" width="80.75200000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="640.528" y="554" width="18.62" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<rect x="659.148" y="554" width="61.152" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="728.3000000000001" y="567.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,675</text>
+<text x="206" y="567.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="591.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">step 5: conclusion</text>
+<rect x="196" y="578" width="363.776" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="559.7760000000001" y="578" width="79.57600000000001" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="639.3520000000001" y="578" width="24.5" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="671.8520000000001" y="591.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">2,387</text>
+<text x="206" y="591.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#C50E72">all nine again</text>
+<text x="32" y="615.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">write the draft</text>
+<rect x="196" y="602" width="34.104" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="230.10399999999998" y="602" width="32.34" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="262.44399999999996" y="602" width="31.752000000000002" height="18" rx="2" fill="#E4F3EA" stroke="#0B6B45" stroke-width="1"/>
+<text x="302.19599999999997" y="615.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">501</text>
+<text x="354.19599999999997" y="615.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#17211B">does not read the tool data, only the findings</text>
+<text x="32" y="639.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">judge the draft</text>
+<rect x="196" y="626" width="27.832" height="18" rx="2" fill="#FDECF5" stroke="#F2148E" stroke-width="1.5"/>
+<rect x="223.832" y="626" width="61.936" height="18" rx="2" fill="#D8DDD9" stroke="#59645E" stroke-width="1"/>
+<rect x="285.768" y="626" width="243.824" height="18" rx="2" fill="#0B6B45" stroke="#0B6B45" stroke-width="1"/>
+<text x="537.592" y="639.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="400" fill="#59645E">1,702</text>
+<text x="589.592" y="639.5" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#17211B">reads all tool data</text>
+</svg>

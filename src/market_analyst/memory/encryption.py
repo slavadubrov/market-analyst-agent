@@ -7,11 +7,8 @@ from __future__ import annotations
 
 import base64
 import binascii
-import logging
 import os
 from typing import Any
-
-logger = logging.getLogger(__name__)
 
 ENCRYPTION_KEY_ENV = "CHECKPOINT_ENCRYPTION_KEY"
 

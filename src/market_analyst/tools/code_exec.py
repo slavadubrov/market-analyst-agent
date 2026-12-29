@@ -202,7 +202,7 @@ exec(compile(sys.stdin.read(), '<analysis>', 'exec'), {})
     except subprocess.TimeoutExpired:
         return "Error: isolated calculation timed out"
     except OSError:
-        return "Blocked: Docker sandbox is unavailable"
+        return "Error: Docker is not available, so the calculation did not run"
     finally:
         try:
             subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False)

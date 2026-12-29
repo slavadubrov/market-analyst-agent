@@ -11,14 +11,14 @@ executions. Each:
 Usage:
 
     with llm_span(
-        model="claude-sonnet-4-5",
-        provider="anthropic",
+        model="gpt-5.6-luna",
+        provider="openai",
         agent_name="market-analyst.planner",
         workflow_name="research_then_write",
         conversation_id=thread_id,
     ) as span:
         response = llm.invoke(...)
-        record_tokens(span, "market-analyst.planner", "claude-sonnet-4-5",
+        record_tokens(span, "market-analyst.planner", "gpt-5.6-luna",
                       response.usage_metadata.input_tokens,
                       response.usage_metadata.output_tokens)
 
