@@ -1,125 +1,96 @@
-.PHONY: setup install test format lint run check
+.DEFAULT_GOAL := help
+.PHONY: help setup demo run-trade run-analysis run run-ui worker queue-push \
+	db-up db-down db-logs docker-build docker-up docker-down mcp-up mcp-down observability-up observability-down \
+	format lint types scan test test-integration check
 
-# Default target
-all: install
+COMPOSE := docker compose -f docker/docker-compose.yml --env-file .env
 
-# Setup virtual environment
-setup:
+help: ## List the targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+setup: ## Install the locked dependencies
 	uv sync --locked
 
-# Install dependencies (syncs with uv.lock)
-install:
-	uv sync --locked
+# ---- Without an API key ---------------------------------------------------------
 
-# Run tests
-test: install
-	uv run pytest
+demo: ## Run the workflow with a fixed plan and a synthetic price
+	uv run --locked python examples/offline.py
 
-# Format code using ruff
-format: install
-	uv run ruff check --fix .
-	uv run ruff format .
+run-trade: ## Ask the policy about a $5,000 trade
+	uv run --locked market-analyst --trade --action buy --ticker NVDA --amount 5000 --no-persist
 
-# Lint code using ruff
-lint: install
-	uv run ruff check .
-	uv run ruff format --check .
+# ---- Paid: sends requests to the model in .env ------------------------------------
 
-# Run static type checking
-type-check: install
-	uv run mypy
+run-analysis: db-up ## Paid: research NVDA, then wait for your approval
+	uv run --locked market-analyst "Analyze NVDA stock"
 
-# Run validation (lint + type-check + test)
-check: lint type-check test
+run: db-up ## Paid: research NVDA, then propose a $1,000 trade
+	uv run --locked market-analyst --combined "Analyze NVDA stock" --trade-amount 1000
 
-# Run the application (Analysis pipeline)
-run-analysis: install db-up
-	uv run python -m market_analyst.cli "Analyze NVDA stock"
+run-ui: db-up ## The same in the browser, on http://127.0.0.1:7860
+	uv run --locked python -m market_analyst.app
 
-# Run the trade workflow demo (Guardian policy layer)
-run-trade: install db-up
-	uv run python -m market_analyst.cli --trade --action buy --ticker NVDA --amount 5000
+worker: db-up ## Paid: run the jobs of the queue until you press Ctrl+C
+	OTEL_SERVICE_NAME=market-analyst-worker uv run --locked python -m market_analyst.runtime.worker
 
-# Run the combined workflow demo (Full end-to-end)
-run: install db-up
-	uv run python -m market_analyst.cli --combined "Analyze NVDA stock" --trade-amount 1000
+queue-push: ## Put one flash job into the queue
+	uv run --locked python -c "from market_analyst.runtime.queue import push_run; print(push_run('Analyze NVDA stock', mode='flash'))"
 
-# Run the Gradio Web UI
-run-ui: install db-up
-	uv run python src/market_analyst/app.py
+# ---- Docker: needs a .env file ----------------------------------------------------
 
-# Clean up
-clean: docker-down
-	rm -rf .venv
-	rm -rf .cache
-	rm -rf .pytest_cache
-	rm -rf .mypy_cache
-	rm -rf .ruff_cache
-	rm -rf .coverages
+db-up: ## Start PostgreSQL, Qdrant and Redis
+	$(COMPOSE) up -d --wait postgres qdrant redis
 
+db-down: ## Stop them; the data stays
+	$(COMPOSE) stop postgres qdrant redis
 
-# --- Docker / Database Operations ---
+db-logs: ## Follow their logs
+	$(COMPOSE) logs -f postgres qdrant redis
 
-# Start databases (Postgres, Qdrant, Redis) in background
-db-up:
-	docker compose -f docker/docker-compose.yml --env-file .env up -d postgres qdrant redis
+docker-build: ## Build the image of the application
+	$(COMPOSE) build app
 
-# Stop databases
-db-down:
-	docker compose -f docker/docker-compose.yml --env-file .env stop postgres qdrant redis
+docker-up: ## Start the application and the databases
+	$(COMPOSE) up -d
 
-# View database logs
-db-logs:
-	docker compose -f docker/docker-compose.yml --env-file .env logs -f postgres qdrant redis
+docker-down: ## Stop and remove the containers; the data stays
+	$(COMPOSE) down
 
-# Build application Docker image
-docker-build:
-	docker compose -f docker/docker-compose.yml --env-file .env build app
+mcp-up: ## Start the MCP server on port 8765
+	$(COMPOSE) --profile mcp up -d mcp-sidecar
 
-# Start all services (App + DBs)
-docker-up:
-	docker compose -f docker/docker-compose.yml --env-file .env up -d
+mcp-down: ## Stop it
+	$(COMPOSE) --profile mcp stop mcp-sidecar
 
-# Stop all services (removes containers)
-docker-down:
-	docker compose -f docker/docker-compose.yml --env-file .env down
+observability-up: ## Start Grafana on port 3000, with traces and metrics
+	$(COMPOSE) --profile observability up -d
 
-# --- Part 5: The Habitat -----------------------------------------------------
+observability-down: ## Stop all services, the databases included
+	$(COMPOSE) --profile observability stop
 
-# Bring up the OTel Collector + Tempo + Loki + Prometheus + Grafana stack.
-# Grafana lands on http://localhost:3000 with the "Market Analyst — Overview"
-# dashboard preloaded.
-observability-up:
-	docker compose -f docker/docker-compose.yml --env-file .env --profile observability up -d
+# ---- Checks -----------------------------------------------------------------------
 
-observability-down:
-	docker compose -f docker/docker-compose.yml --env-file .env --profile observability stop
+format: ## Sort imports, apply safe fixes, format
+	uv run --locked ruff check --fix .
+	uv run --locked ruff format .
 
-# Bring up the optional MCP server for external clients.
-mcp-up:
-	docker compose -f docker/docker-compose.yml --env-file .env --profile mcp up -d mcp-sidecar
+lint: ## Ruff
+	uv run --locked ruff check .
+	uv run --locked ruff format --check .
 
-mcp-down:
-	docker compose -f docker/docker-compose.yml --env-file .env --profile mcp stop mcp-sidecar
-
-# Run the queue worker locally (queue+worker+checkpoint DB shape).
-# Producer side: queue-push or the push_run Python function.
-# Consumer side: this loop.
-worker: install db-up
-	OTEL_SERVICE_NAME=market-analyst-worker uv run python -m market_analyst.runtime.worker
-
-# Push a single test job onto the queue.
-queue-push: install
-	uv run python -c "from market_analyst.runtime.queue import push_run; print(push_run('Analyze NVDA stock', mode='flash'))"
-
-.PHONY: types scan check
-
-types:
-	# Gradio generates the event method stubs on import.
-	GRADIO_ANALYTICS_ENABLED=False uv run --locked python -c 'import gradio'
+types: ## Pyrefly
+	@# Gradio writes the type stubs of its events when it is imported.
+	GRADIO_ANALYTICS_ENABLED=False uv run --locked python -c "import gradio"
 	uv run --locked pyrefly check
 
-scan:
-	SKYLOS_NO_TELEMETRY=1 uv run --locked --with skylos==5.12.0 skylos . -a --gate --no-upload --no-clipboard --format concise
+# Skylos needs mcp 1 and this project needs mcp 2, so it runs in its own environment.
+scan: ## Skylos: secrets, security findings, vulnerable dependencies
+	SKYLOS_NO_TELEMETRY=1 uvx skylos@5.13.0 . -a --gate --no-upload --no-clipboard --format concise
 
-check: types scan
+test: ## Unit tests
+	uv run --locked pytest -q
+
+test-integration: ## Tests that start containers; needs Docker
+	uv run --locked pytest -q -m integration
+
+check: lint types scan test ## Everything above except the integration tests
